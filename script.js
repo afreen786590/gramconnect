@@ -430,6 +430,7 @@ $("officerLogout").addEventListener("click", async () => {
 
 // LOAD SHARED COMPLAINTS FOR AUTHORISED OFFICER
 
+
 async function renderOfficerList() {
   if (!officerActive) return;
 
@@ -440,13 +441,16 @@ async function renderOfficerList() {
       .orderBy("createdAt", "desc")
       .get();
 
-    const complaints = snapshot.docs.map(doc => doc.data());
+    const complaints = snapshot.docs.map(doc => ({
+      ...doc.data(),
+      firestoreId: doc.id
+    }));
 
     $("officerList").innerHTML = complaints.length
       ? complaints.map(c => `
         <article class="complaint-card">
           <div>
-            <strong>${escapeHtml(c.id)} • ${escapeHtml(c.category)}</strong>
+            <strong>${escapeHtml(c.id || c.firestoreId)} • ${escapeHtml(c.category)}</strong>
             <p>${escapeHtml(c.area || "")} —
             ${escapeHtml((c.description || "").slice(0, 110))}</p>
             <span class="status ${statusClass(c.status)}">
@@ -455,7 +459,7 @@ async function renderOfficerList() {
           </div>
 
           <button class="btn btn-secondary"
-            onclick="selectOfficer('${escapeHtml(c.id)}')">
+            onclick="selectOfficer('${escapeHtml(c.firestoreId)}')">
             Review / update
           </button>
         </article>
@@ -469,7 +473,9 @@ async function renderOfficerList() {
   }
 }
 
+
 // SELECT COMPLAINT FOR REVIEW
+
 
 window.selectOfficer = async id => {
   try {
@@ -482,7 +488,7 @@ window.selectOfficer = async id => {
 
     const c = doc.data();
 
-    $("officerComplaintId").value = c.id;
+    $("officerComplaintId").value = doc.id;
     $("officerStatus").value =
       c.status === "Submitted" ? "Under Review" : c.status;
 
@@ -490,18 +496,18 @@ window.selectOfficer = async id => {
     $("officerRemarks").value = c.remarks || "";
 
     solutionPhotoData = "";
-
     showPreviews("solutionPreview", []);
 
     $("officerMessage").textContent = "";
     location.hash = "#officer";
 
   } catch (error) {
-    console.error(error);
+    console.error("Officer selection error:", error);
     $("officerMessage").textContent =
       "Could not open this complaint.";
   }
 };
+
 
 // SAVE OFFICER UPDATE TO FIRESTORE
 
