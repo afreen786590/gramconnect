@@ -1,4 +1,3 @@
-
 const STORAGE_KEY = "gramconnect_demo_complaints_v1";
 
 const groups = {
@@ -44,13 +43,7 @@ function escapeHtml(s = "") {
 }
 
 function makeId() {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-
-  const token = Array.from(bytes)
-    .map(b => b.toString(16).padStart(2, "0"))
-    .join("");
-
+  const token = crypto.randomUUID().slice(0, 8).toUpperCase();
   return "GC-" + new Date().getFullYear() + "-" + token;
 }
 
@@ -279,9 +272,20 @@ $("complaintForm").addEventListener("submit", async e => {
   $("submitMessage").textContent = "Submitting complaint...";
 
   try {
-    await db.collection("complaintId")
-      .doc(item.id)
-      .set(item);
+    const ref = db.collection("complaintId").doc(item.id);
+
+console.log("Submitting complaint ID:", item.id);
+console.log("Firebase project:", firebase.app().options.projectId);
+
+await ref.set(item);
+
+const savedDoc = await ref.get();
+
+if (!savedDoc.exists) {
+  throw new Error("Complaint was not found after saving.");
+}
+
+console.log("Verified saved complaint:", savedDoc.id);
 
     $("submitMessage").innerHTML =
       `Complaint submitted successfully! Your complaint ID is
