@@ -3,32 +3,20 @@ const STORAGE_KEY = "gramconnect_demo_complaints_v1";
 
 const groups = {
   Village: [
-    "Water supply",
-    "Road problems",
-    "Streetlights",
-    "Drainage",
-    "Garbage collection",
-    "Electricity",
-    "Other village infrastructure"
+    "Water supply", "Road problems", "Streetlights", "Drainage",
+    "Garbage collection", "Electricity", "Other village infrastructure"
   ],
   School: [
-    "School bus / transportation",
-    "School drinking water",
-    "School toilets / sanitation",
-    "Classroom / laboratory facilities",
-    "Teacher / staff concern",
-    "Other school issue"
+    "School bus / transportation", "School drinking water",
+    "School toilets / sanitation", "Classroom / laboratory facilities",
+    "Teacher / staff concern", "Other school issue"
   ],
   Community: [
-    "Public health and sanitation",
-    "Government service difficulty",
-    "Public facilities",
-    "Accessibility issue",
-    "Other community service"
+    "Public health and sanitation", "Government service difficulty",
+    "Public facilities", "Accessibility issue", "Other community service"
   ],
   Other: [
-    "General community problem",
-    "Suggestion / request"
+    "General community problem", "Suggestion / request"
   ]
 };
 
@@ -40,31 +28,10 @@ let audioData = "";
 let mediaRecorder = null;
 let audioChunks = [];
 let currentLang = "en";
+let officerActive = false;
 
-// STORAGE FUNCTIONS
-
-function getComplaints() {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-  } catch (e) {
-    return [];
-  }
-}
-
-function saveComplaints(items) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    return true;
-  } catch (e) {
-    alert("Browser storage is full. Please use smaller photos/audio.");
-    return false;
-  }
-}
-
-function makeId() {
-  return "GC-" + new Date().getFullYear() + "-" +
-    Math.floor(100000 + Math.random() * 900000);
-}
+// FIREBASE CONNECTION
+// db and auth are initialized in index.html.
 
 function escapeHtml(s = "") {
   return String(s).replace(/[&<>"']/g, c => ({
@@ -76,11 +43,25 @@ function escapeHtml(s = "") {
   }[c]));
 }
 
+function makeId() {
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+
+  const token = Array.from(bytes)
+    .map(b => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  return "GC-" + new Date().getFullYear() + "-" + token;
+}
+
+function statusClass(s = "") {
+  return String(s).replace(/\s+/g, "-");
+}
+
 // CATEGORY DROPDOWN
 
 function fillCategories(group, selectId = "category", selected = "") {
   const sel = $(selectId);
-
   if (!sel) return;
 
   sel.innerHTML =
@@ -98,7 +79,7 @@ $("qrGroup").addEventListener("change", function () {
   fillCategories(this.value, "qrCategory");
 });
 
-// IMAGE FUNCTIONS
+// IMAGE PREVIEW
 
 function readImage(file) {
   return new Promise((resolve, reject) => {
@@ -110,33 +91,25 @@ function readImage(file) {
       return reject(Error("Each image must be under 1 MB."));
     }
 
-    const r = new FileReader();
-
-    r.onload = () => resolve(r.result);
-    r.onerror = () => reject(Error("Could not read image."));
-
-    r.readAsDataURL(file);
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(Error("Could not read image."));
+    reader.readAsDataURL(file);
   });
 }
 
-
 function showPreviews(container, images) {
   const preview = $(container);
-
-  if (!preview) {
-    console.error("Preview container not found:", container);
-    return;
-  }
+  if (!preview) return;
 
   preview.innerHTML = "";
 
   images.forEach(src => {
     const img = document.createElement("img");
     img.src = src;
-    img.alt = "Selected complaint photo";
+    img.alt = "Selected photo";
     img.style.maxWidth = "150px";
     img.style.height = "auto";
-
     preview.appendChild(img);
   });
 }
@@ -144,7 +117,6 @@ function showPreviews(container, images) {
 $("complaintPhotos").addEventListener("change", async e => {
   const input = e.target;
   const files = Array.from(input.files);
-  alert("Photo selection detected: " + files.length);
 
   photoData = [];
 
@@ -159,9 +131,7 @@ $("complaintPhotos").addEventListener("change", async e => {
     for (const file of files) {
       photoData.push(await readImage(file));
     }
-
     showPreviews("photoPreview", photoData);
-
   } catch (err) {
     input.value = "";
     photoData = [];
@@ -169,7 +139,6 @@ $("complaintPhotos").addEventListener("change", async e => {
     alert(err.message);
   }
 });
-
 
 $("solutionPhoto").addEventListener("change", async e => {
   solutionPhotoData = "";
@@ -188,22 +157,16 @@ $("solutionPhoto").addEventListener("change", async e => {
 
 // VOICE RECORDING
 
-
-// VOICE RECORDING
-
 $("startRecord").addEventListener("click", async () => {
   let stream;
 
   try {
-    if (!navigator.mediaDevices ||
-        !navigator.mediaDevices.getUserMedia) {
-      throw new Error(
-        "Microphone is unavailable. Open the website using localhost in Chrome."
-      );
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw Error("Microphone is unavailable. Open the website using HTTPS or localhost.");
     }
 
     if (!window.MediaRecorder) {
-      throw new Error("Your browser does not support audio recording.");
+      throw Error("Your browser does not support audio recording.");
     }
 
     stream = await navigator.mediaDevices.getUserMedia({
@@ -216,10 +179,8 @@ $("startRecord").addEventListener("click", async () => {
     audioChunks = [];
     mediaRecorder = new MediaRecorder(stream);
 
-    mediaRecorder.ondataavailable = (e) => {
-      if (e.data.size > 0) {
-        audioChunks.push(e.data);
-      }
+    mediaRecorder.ondataavailable = e => {
+      if (e.data.size > 0) audioChunks.push(e.data);
     };
 
     mediaRecorder.onstop = () => {
@@ -229,7 +190,6 @@ $("startRecord").addEventListener("click", async () => {
 
       if (blob.size > 700 * 1024) {
         alert("Recording is too large. Record a shorter complaint.");
-        audioData = "";
       } else {
         const reader = new FileReader();
 
@@ -254,12 +214,10 @@ $("startRecord").addEventListener("click", async () => {
     $("recordStatus").textContent = "Recording...";
 
   } catch (err) {
-    if (stream) {
-      stream.getTracks().forEach(track => track.stop());
-    }
+    if (stream) stream.getTracks().forEach(track => track.stop());
 
-    alert("Recording error: " + err.name + "\n" + err.message);
-    console.error("Microphone error:", err);
+    alert("Recording error: " + err.message);
+    console.error(err);
   }
 });
 
@@ -273,21 +231,20 @@ $("stopRecord").addEventListener("click", () => {
 
 $("deleteAudio").addEventListener("click", () => {
   audioData = "";
-
   $("audioPreview").removeAttribute("src");
   $("audioPreview").hidden = true;
   $("deleteAudio").hidden = true;
   $("recordStatus").textContent = "No recording";
 });
 
-// COMPLAINT SUBMISSION
-
+// SUBMIT COMPLAINT ONLINE
 
 $("complaintForm").addEventListener("submit", async e => {
   e.preventDefault();
 
   if (mediaRecorder?.state === "recording") {
-    return alert("Stop the voice recording before submitting.");
+    alert("Stop the voice recording before submitting.");
+    return;
   }
 
   const item = {
@@ -300,14 +257,14 @@ $("complaintForm").addEventListener("submit", async e => {
     place: $("place").value.trim(),
     description: $("description").value.trim(),
 
-    // Media upload will be added separately
+    // Media storage will be connected separately.
     photos: [],
     audio: "",
+    solutionPhoto: "",
 
     status: "Submitted",
     department: "",
     remarks: "",
-    solutionPhoto: "",
     createdAt: new Date().toISOString(),
 
     history: [{
@@ -319,10 +276,7 @@ $("complaintForm").addEventListener("submit", async e => {
     feedback: ""
   };
 
-  const all = getComplaints();
-  all.unshift(item);
-
-  if (!saveComplaints(all)) return;
+  $("submitMessage").textContent = "Submitting complaint...";
 
   try {
     await db.collection("complaintId")
@@ -330,43 +284,35 @@ $("complaintForm").addEventListener("submit", async e => {
       .set(item);
 
     $("submitMessage").innerHTML =
-      `Complaint saved online! Your complaint ID is
-      <strong>${item.id}</strong>. Please copy it to track progress.`;
+      `Complaint submitted successfully! Your complaint ID is
+      <strong>${escapeHtml(item.id)}</strong>. Save this ID to track your complaint.`;
 
     $("trackId").value = item.id;
 
     $("complaintForm").reset();
-
     photoData = [];
     audioData = "";
+    solutionPhotoData = "";
 
     showPreviews("photoPreview", []);
-
     $("audioPreview").hidden = true;
     $("deleteAudio").hidden = true;
     $("recordStatus").textContent = "No recording";
 
-    fillCategories("");
+    fillCategories("", "category");
 
-    renderOfficerList();
     renderTrack(item);
 
   } catch (error) {
-    console.error(error);
-    alert("Online saving failed. Please check your internet and Firebase settings.");
+    console.error("Complaint submission error:", error);
+    $("submitMessage").textContent =
+      "Online submission failed. Please check your internet connection and Firebase rules.";
   }
 });
 
+// TRACK COMPLAINT FROM FIRESTORE
 
-// COMPLAINT STATUS
-
-function statusClass(s) {
-  return s.replace(/\s+/g, "-");
-}
-
-// TRACK COMPLAINT
-
-function renderTrack(c) {
+async function renderTrack(c) {
   if (!c) {
     $("trackResult").innerHTML = "";
     return;
@@ -374,7 +320,6 @@ function renderTrack(c) {
 
   $("trackResult").innerHTML = `
     <article class="result-card">
-
       <div class="result-top">
         <strong>${escapeHtml(c.id)} • ${escapeHtml(c.category)}</strong>
         <span class="status ${statusClass(c.status)}">
@@ -382,36 +327,16 @@ function renderTrack(c) {
         </span>
       </div>
 
-      <p><b>Area:</b> ${escapeHtml(c.area)}
+      <p><b>Area:</b> ${escapeHtml(c.area || "")}
       ${c.place ? "• " + escapeHtml(c.place) : ""}</p>
 
-      <p>${escapeHtml(c.description)}</p>
-
-      ${c.photos?.length ? `
-        <div class="evidence">
-          ${c.photos.map(p =>
-            `<img src="${p}" alt="Complaint evidence">`
-          ).join("")}
-        </div>
-      ` : ""}
-
-      ${c.audio ? `
-        <p><b>Voice recording:</b></p>
-        <audio controls src="${c.audio}"></audio>
-      ` : ""}
+      <p>${escapeHtml(c.description || "")}</p>
 
       <p><b>Department:</b>
       ${escapeHtml(c.department || "Not assigned yet")}</p>
 
       <p><b>Officer response:</b>
       ${escapeHtml(c.remarks || "No officer update yet")}</p>
-
-      ${c.solutionPhoto ? `
-        <p><b>Officer solution photo:</b></p>
-        <div class="evidence">
-          <img src="${c.solutionPhoto}" alt="Solution evidence">
-        </div>
-      ` : ""}
 
       <div class="timeline">
         <strong>Progress history</strong>
@@ -420,172 +345,267 @@ function renderTrack(c) {
             <b>${escapeHtml(h.status)}</b> —
             ${escapeHtml(h.note)}
             <br>
-            <small>${new Date(h.at).toLocaleString()}</small>
+            <small>${h.at ? new Date(h.at).toLocaleString() : ""}</small>
           </div>
         `).join("")}
       </div>
-
-      ${c.status === "Resolved" ? `
-        <div class="feedback">
-          <strong>Is your problem solved?</strong>
-          <button class="btn btn-primary"
-            onclick="giveFeedback('${c.id}', 'Solved')">
-            Yes, solved
-          </button>
-          <button class="btn btn-secondary"
-            onclick="giveFeedback('${c.id}', 'Not solved')">
-            No, not solved
-          </button>
-        </div>
-      ` : ""}
-
     </article>
   `;
 }
 
-
-$("trackForm").addEventListener("submit", e => {
+$("trackForm").addEventListener("submit", async e => {
   e.preventDefault();
 
-  const c = getComplaints().find(x =>
-    x.id.toLowerCase() === $("trackId").value.trim().toLowerCase()
-  );
+  const id = $("trackId").value.trim();
 
-  $("trackResult").innerHTML = c
-    ? ""
-    : '<p class="form-message">No complaint found. Check the ID and try again.</p>';
+  if (!id) return;
 
-  if (c) renderTrack(c);
+  $("trackResult").textContent = "Checking complaint...";
+
+  try {
+    const doc = await db.collection("complaintId").doc(id).get();
+
+    if (!doc.exists) {
+      $("trackResult").innerHTML =
+        '<p class="form-message">No complaint found. Check the ID and try again.</p>';
+      return;
+    }
+
+    renderTrack(doc.data());
+
+  } catch (error) {
+    console.error(error);
+    $("trackResult").textContent =
+      "Could not load complaint. Please check your internet connection.";
+  }
 });
 
-// CITIZEN FEEDBACK
+// OFFICER LOGIN
 
-window.giveFeedback = (id, feedback) => {
-  const all = getComplaints();
-  const c = all.find(x => x.id === id);
+$("officerLoginForm").addEventListener("submit", async e => {
+  e.preventDefault();
 
-  if (!c) return;
+  const email = $("loginEmail").value.trim();
+  const password = $("loginPassword").value;
 
-  if (feedback === "Not solved") {
-    c.status = "Reopened";
+  $("loginMessage").textContent = "Checking login...";
 
-    c.history.push({
-      status: "Reopened",
-      note: "Citizen reported that the problem is not solved.",
-      at: new Date().toISOString()
-    });
+  try {
+    const result = await auth.signInWithEmailAndPassword(email, password);
 
-  } else {
-    c.feedback = "Citizen confirmed: problem solved";
+    const officerDoc = await db.collection("officers")
+      .doc(result.user.uid)
+      .get();
 
-    c.history.push({
-      status: c.status,
-      note: "Citizen confirmed the problem is solved.",
-      at: new Date().toISOString()
-    });
+    if (!officerDoc.exists ||
+        officerDoc.data().active !== true ||
+        officerDoc.data().role !== "demo_officer") {
+
+      await auth.signOut();
+      $("loginMessage").textContent =
+        "This account is not authorised as a demo officer.";
+      return;
+    }
+
+    $("loginMessage").textContent = "Login successful.";
+
+  } catch (error) {
+    console.error("Officer login error:", error);
+    $("loginMessage").textContent =
+      "Login failed. Check your email and password.";
   }
+});
 
-  saveComplaints(all);
+// LOGOUT
 
-  renderTrack(c);
-  renderOfficerList();
-};
+$("officerLogout").addEventListener("click", async () => {
+  try {
+    await auth.signOut();
+    $("officerMessage").textContent = "";
+  } catch (error) {
+    console.error(error);
+    alert("Logout failed. Please try again.");
+  }
+});
 
-// OFFICER DASHBOARD
+// LOAD SHARED COMPLAINTS FOR AUTHORISED OFFICER
 
-function renderOfficerList() {
-  const all = getComplaints();
+async function renderOfficerList() {
+  if (!officerActive) return;
 
-  $("officerList").innerHTML = all.length
-    ? all.map(c => `
-      <article class="complaint-card">
+  $("officerList").innerHTML = "<p>Loading complaints...</p>";
 
-        <div>
-          <strong>${escapeHtml(c.id)} • ${escapeHtml(c.category)}</strong>
+  try {
+    const snapshot = await db.collection("complaintId")
+      .orderBy("createdAt", "desc")
+      .get();
 
-          <p>${escapeHtml(c.area)} —
-          ${escapeHtml(c.description.slice(0, 110))}</p>
+    const complaints = snapshot.docs.map(doc => doc.data());
 
-          <span class="status ${statusClass(c.status)}">
-            ${escapeHtml(c.status)}
-          </span>
-        </div>
+    $("officerList").innerHTML = complaints.length
+      ? complaints.map(c => `
+        <article class="complaint-card">
+          <div>
+            <strong>${escapeHtml(c.id)} • ${escapeHtml(c.category)}</strong>
+            <p>${escapeHtml(c.area || "")} —
+            ${escapeHtml((c.description || "").slice(0, 110))}</p>
+            <span class="status ${statusClass(c.status)}">
+              ${escapeHtml(c.status)}
+            </span>
+          </div>
 
-        <button class="btn btn-secondary"
-        onclick="selectOfficer('${c.id}')">
-          Review / update
-        </button>
+          <button class="btn btn-secondary"
+            onclick="selectOfficer('${escapeHtml(c.id)}')">
+            Review / update
+          </button>
+        </article>
+      `).join("")
+      : '<p class="muted">No complaints submitted yet.</p>';
 
-      </article>
-    `).join("")
-    : '<p class="muted">No demo complaints yet. Submit a test complaint first.</p>';
+  } catch (error) {
+    console.error("Officer complaint loading error:", error);
+    $("officerList").innerHTML =
+      '<p class="form-message">Unable to load complaints. Check officer permissions.</p>';
+  }
 }
 
-window.selectOfficer = id => {
-  $("officerComplaintId").value = id;
+// SELECT COMPLAINT FOR REVIEW
 
-  const c = getComplaints().find(x => x.id === id);
+window.selectOfficer = async id => {
+  try {
+    const doc = await db.collection("complaintId").doc(id).get();
 
-  if (c) {
+    if (!doc.exists) {
+      $("officerMessage").textContent = "Complaint not found.";
+      return;
+    }
+
+    const c = doc.data();
+
+    $("officerComplaintId").value = c.id;
     $("officerStatus").value =
       c.status === "Submitted" ? "Under Review" : c.status;
 
     $("department").value = c.department || "";
     $("officerRemarks").value = c.remarks || "";
 
-    solutionPhotoData = c.solutionPhoto || "";
+    solutionPhotoData = "";
 
-    showPreviews(
-      "solutionPreview",
-      solutionPhotoData ? [solutionPhotoData] : []
-    );
+    showPreviews("solutionPreview", []);
 
+    $("officerMessage").textContent = "";
     location.hash = "#officer";
+
+  } catch (error) {
+    console.error(error);
+    $("officerMessage").textContent =
+      "Could not open this complaint.";
   }
 };
 
-// SAVE OFFICER UPDATE
+// SAVE OFFICER UPDATE TO FIRESTORE
 
-$("officerForm").addEventListener("submit", e => {
+$("officerForm").addEventListener("submit", async e => {
   e.preventDefault();
 
-  const all = getComplaints();
-
-  const c = all.find(x =>
-    x.id === $("officerComplaintId").value.trim()
-  );
-
-  if (!c) {
-    $("officerMessage").textContent = "Complaint ID not found.";
+  if (!officerActive) {
+    $("officerMessage").textContent = "Please log in as an officer.";
     return;
   }
 
-  const old = c.status;
+  const id = $("officerComplaintId").value.trim();
 
-  c.status = $("officerStatus").value;
-  c.department = $("department").value.trim();
-  c.remarks = $("officerRemarks").value.trim();
-
-  if (solutionPhotoData) {
-    c.solutionPhoto = solutionPhotoData;
+  if (!id) {
+    $("officerMessage").textContent = "Select a complaint first.";
+    return;
   }
 
-  if (old !== c.status || c.remarks) {
-    c.history.push({
-      status: c.status,
-      note: c.remarks || "Officer updated the complaint.",
+  $("officerMessage").textContent = "Saving update...";
+
+  try {
+    const ref = db.collection("complaintId").doc(id);
+    const doc = await ref.get();
+
+    if (!doc.exists) {
+      $("officerMessage").textContent = "Complaint not found.";
+      return;
+    }
+
+    const c = doc.data();
+
+    const newStatus = $("officerStatus").value;
+    const department = $("department").value.trim();
+    const remarks = $("officerRemarks").value.trim();
+
+    const history = Array.isArray(c.history) ? c.history : [];
+
+    history.push({
+      status: newStatus,
+      note: remarks || "Officer updated the complaint.",
       at: new Date().toISOString()
     });
+
+    await ref.update({
+      status: newStatus,
+      department: department,
+      remarks: remarks,
+      history: history
+    });
+
+    $("officerMessage").textContent =
+      "Update saved online successfully.";
+
+    await renderOfficerList();
+
+  } catch (error) {
+    console.error("Officer update error:", error);
+    $("officerMessage").textContent =
+      "Could not save update. Please check Firebase permissions.";
+  }
+});
+
+// CHECK LOGIN AND OFFICER ACCESS
+
+auth.onAuthStateChanged(async user => {
+  officerActive = false;
+
+  if (!user) {
+    $("officerLogin").hidden = false;
+    $("officerList").hidden = true;
+    $("officerEditor").hidden = true;
+    return;
   }
 
-  if (!saveComplaints(all)) return;
+  try {
+    const doc = await db.collection("officers")
+      .doc(user.uid)
+      .get();
 
-  $("officerMessage").textContent = "Demo officer update saved.";
+    const data = doc.exists ? doc.data() : {};
 
-  renderOfficerList();
+    if (data.active === true && data.role === "demo_officer") {
+      officerActive = true;
 
-  if ($("trackId").value.trim() === c.id) {
-    renderTrack(c);
+      $("officerLogin").hidden = true;
+      $("officerList").hidden = false;
+      $("officerEditor").hidden = false;
+
+      await renderOfficerList();
+
+    } else {
+      await auth.signOut();
+      $("officerLogin").hidden = false;
+      $("officerList").hidden = true;
+      $("officerEditor").hidden = true;
+    }
+
+  } catch (error) {
+    console.error("Officer verification error:", error);
+    $("officerLogin").hidden = false;
+    $("officerList").hidden = true;
+    $("officerEditor").hidden = true;
+    $("loginMessage").textContent =
+      "Could not verify officer access.";
   }
 });
 
@@ -612,21 +632,17 @@ $("makeQr").addEventListener("click", () => {
         alt="QR code for complaint form"
         src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(link)}"
       >
-
       <p>
-        <b>QR destination:</b>
-        <br>
+        <b>QR destination:</b><br>
         ${escapeHtml(link)}
         <br>
-        <small>
-          Scan with a phone camera to open the prefilled complaint form.
-        </small>
+        <small>Scan with a phone camera to open the prefilled complaint form.</small>
       </p>
     `;
 
-  } catch (e) {
+  } catch (error) {
     $("qrOutput").textContent =
-      "Enter a valid public website URL beginning with https:// (or http:// for local testing).";
+      "Enter a valid public website URL beginning with https://";
   }
 });
 
@@ -644,9 +660,7 @@ function applyQrPrefill() {
     fillCategories(g, "category", cat || "");
   }
 
-  if (area) {
-    $("area").value = area;
-  }
+  if (area) $("area").value = area;
 
   if (g || cat || area) {
     location.hash = "#submit";
@@ -666,76 +680,9 @@ $("languageBtn").addEventListener("click", () => {
     currentLang === "en" ? "ಕನ್ನಡ" : "English";
 });
 
-// FIREBASE OFFICER LOGIN
-
-$("officerLoginForm").addEventListener("submit", async e => {
-  e.preventDefault();
-
-  const email = $("loginEmail").value.trim();
-  const password = $("loginPassword").value;
-
-  $("loginMessage").textContent = "Checking login...";
-
-  try {
-    await auth.signInWithEmailAndPassword(email, password);
-  } catch (error) {
-    $("loginMessage").textContent =
-      "Login failed. Check your email and password.";
-    console.error("Login error:", error);
-  }
-});
-
-// VERIFY OFFICER ACCOUNT
-
-auth.onAuthStateChanged(async user => {
-  $("officerLogin").hidden = true;
-  $("officerList").hidden = true;
-  $("officerEditor").hidden = true;
-
-  if (!user) {
-    $("officerLogin").hidden = false;
-    $("loginMessage").textContent = "";
-    return;
-  }
-
-  try {
-    const officerDoc = await db.collection("officers")
-      .doc(user.uid)
-      .get();
-
-    if (
-      !officerDoc.exists ||
-      officerDoc.data().active !== true ||
-      officerDoc.data().role !== "demo_officer"
-    ) {
-      alert("You are not authorized to access the Officer desk.");
-      await auth.signOut();
-      return;
-    }
-
-    $("officerLogin").hidden = true;
-    $("officerList").hidden = false;
-    $("officerEditor").hidden = false;
-
-    renderOfficerList();
-
-  } catch (error) {
-    console.error("Officer verification error:", error);
-    alert("Could not verify officer account. Please try again.");
-    await auth.signOut();
-  }
-});
-
-// OFFICER LOGOUT
-
-$("officerLogout").addEventListener("click", async () => {
-  await auth.signOut();
-});
-
 // INITIALIZE WEBSITE
 
 fillCategories("", "category");
 fillCategories("", "qrCategory");
 
 applyQrPrefill();
-renderOfficerList();
