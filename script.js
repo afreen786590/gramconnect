@@ -533,7 +533,8 @@ $("officerForm").addEventListener("submit", async e => {
     const doc = await ref.get();
 
     if (!doc.exists) {
-      $("officerMessage").textContent = "Complaint not found.";
+      $("officerMessage").textContent =
+  "Complaint not found. ID used: " + id;
       return;
     }
 
