@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -30,7 +31,6 @@
   <p id="accessMessage">Checking your registration...</p>
 </div>
 
-<!-- HEADER -->
 <header class="topbar">
   <a class="brand" href="#home" aria-label="GramConnect home">
     <span class="brand-mark">G</span>
@@ -47,7 +47,6 @@
 
 <main>
 
-  <!-- HOME -->
   <section id="home" class="hero">
     <div class="hero-copy">
       <p class="eyebrow"
@@ -79,7 +78,6 @@
     </div>
   </section>
 
-  <!-- DEMO NOTICE -->
   <section class="notice">
     <strong>Demo project:</strong>
     This is a student demonstration portal. Complaint records are stored
@@ -88,7 +86,6 @@
     or highly sensitive information.
   </section>
 
-  <!-- USERS -->
   <section class="audience-grid" aria-label="Who can use GramConnect">
 
     <article class="audience-card">
@@ -111,7 +108,6 @@
 
   </section>
 
-  <!-- NAVIGATION -->
   <nav class="tabs" aria-label="Portal sections">
     <a href="#submit">Submit complaint</a>
     <a href="#track">Track</a>
@@ -120,7 +116,6 @@
     <a href="#about">About</a>
   </nav>
 
-  <!-- COMPLAINT FORM -->
   <section id="submit" class="panel">
 
     <div class="section-heading">
@@ -235,7 +230,6 @@
     </form>
   </section>
 
-  <!-- TRACK COMPLAINT -->
   <section id="track" class="panel">
 
     <div class="section-heading">
@@ -261,7 +255,6 @@
     <div id="trackResult" aria-live="polite"></div>
   </section>
 
-  <!-- OFFICER DASHBOARD SECTION -->
   <section id="officer" class="panel">
 
     <div class="section-heading">
@@ -356,7 +349,6 @@
     </div>
   </section>
 
-  <!-- QR ACCESS -->
   <section id="qr" class="panel">
 
     <div class="section-heading">
@@ -409,7 +401,6 @@
     <div id="qrOutput" class="qr-output" aria-live="polite"></div>
   </section>
 
-  <!-- ABOUT -->
   <section id="about" class="panel about-panel">
     <p class="eyebrow">ABOUT GRAMCONNECT</p>
     <h2>From complaint to resolution</h2>
@@ -444,7 +435,6 @@
 
 </main>
 
-<!-- FIREBASE SDK -->
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -463,6 +453,13 @@ firebase.initializeApp(firebaseConfig);
 
 const db = firebase.firestore();
 const auth = firebase.auth();
+
+// PRESERVE COMPLAINT ID WHEN QR IS SCANNED
+const qrTrackId = new URLSearchParams(location.search).get("track");
+
+if (qrTrackId) {
+  sessionStorage.setItem("gramconnect_pending_track", qrTrackId);
+}
 
 let portalScriptLoaded = false;
 
