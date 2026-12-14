@@ -1,0 +1,305 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GramConnect - Officer Dashboard</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f1f7f4;
+      margin: 0;
+      padding: 20px;
+    }
+    header {
+      background: #147a48;
+      color: white;
+      padding: 18px;
+      border-radius: 10px;
+      text-align: center;
+    }
+    .card {
+      background: white;
+      max-width: 750px;
+      margin: 20px auto;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 2px 10px #0001;
+    }
+    input, select, textarea, button {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 12px;
+      margin: 7px 0;
+      font-size: 15px;
+      border-radius: 6px;
+    }
+    input, select, textarea {
+      border: 1px solid #bbb;
+    }
+    button {
+      background: #147a48;
+      color: white;
+      border: 0;
+      cursor: pointer;
+    }
+    .complaint {
+      border: 1px solid #ddd;
+      padding: 14px;
+      margin: 12px 0;
+      border-radius: 8px;
+    }
+    .hidden {
+      display: none;
+    }
+    #message {
+      text-align: center;
+      color: #147a48;
+      overflow-wrap: anywhere;
+    }
+    a {
+      color: white;
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h2>GramConnect</h2>
+    <p>Officer Dashboard</p>
+    <a href="index.html">Citizen Portal</a>
+  </header>
+
+  <div class="card" id="loginSection">
+    <h3>Officer Login</h3>
+    <input id="email" type="email" placeholder="Officer email">
+    <input id="password" type="password" placeholder="Password">
+    <button id="loginBtn">Login</button>
+  </div>
+
+  <div class="card hidden" id="dashboard">
+    <h3>Complaints</h3>
+    <button id="refreshBtn">Refresh Complaints</button>
+    <div id="complaintList"></div>
+
+    <div id="editor" class="hidden">
+      <h3>Update Selected Complaint</h3>
+      <p id="selectedId"></p>
+
+      <label>Status</label>
+      <select id="status">
+        <option>Submitted</option>
+        <option>Under Review</option>
+        <option>In Progress</option>
+        <option>Resolved</option>
+        <option>Reopened</option>
+      </select>
+
+      <label>Department</label>
+      <input id="department" placeholder="Department">
+
+      <label>Officer remarks</label>
+      <textarea id="remarks" rows="4"
+        placeholder="Enter remarks or action taken"></textarea>
+
+      <button id="saveBtn">Save Update</button>
+    </div>
+
+    <button id="logoutBtn">Logout</button>
+  </div>
+
+  <p id="message"></p>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyDBkLFAmimFmZatRnT_jNyFCDWYBQKkGj0",
+      authDomain: "gramconnect-cbc6b.firebaseapp.com",
+      projectId: "gramconnect-cbc6b",
+      storageBucket: "gramconnect-cbc6b.firebasestorage.app",
+      messagingSenderId: "886178565666",
+      appId: "1:886178565666:web:a4f645fb58f56c7d02447b"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    let selectedComplaintId = null;
+    let officerActive = false;
+
+    const message = document.getElementById("message");
+    const loginSection = document.getElementById("loginSection");
+    const dashboard = document.getElementById("dashboard");
+    const editor = document.getElementById("editor");
+
+    function showMessage(text) {
+      message.textContent = text;
+    }
+
+    async function checkOfficer(user) {
+      const officerDoc = await db.collection("officers")
+        .doc(user.uid).get();
+
+      return officerDoc.exists &&
+        officerDoc.data().active === true &&
+        officerDoc.data().role === "demo_officer";
+    }
+
+    auth.onAuthStateChanged(async (user) => {
+      if (!user) {
+        officerActive = false;
+        loginSection.classList.remove("hidden");
+        dashboard.classList.add("hidden");
+        return;
+      }
+
+      try {
+        const allowed = await checkOfficer(user);
+
+        if (!allowed) {
+          showMessage("This account is not authorised as an officer.");
+          await auth.signOut();
+          return;
+        }
+
+        officerActive = true;
+        loginSection.classList.add("hidden");
+        dashboard.classList.remove("hidden");
+        showMessage("Officer login successful.");
+        await loadComplaints();
+
+      } catch (error) {
+        showMessage("Access check failed: " + error.message);
+      }
+    });
+
+    document.getElementById("loginBtn").onclick = async () => {
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+
+      if (!email || !password) {
+        showMessage("Enter email and password.");
+        return;
+      }
+
+      try {
+        showMessage("Logging in...");
+        await auth.signInWithEmailAndPassword(email, password);
+      } catch (error) {
+        showMessage("Login failed: " + error.message);
+      }
+    };
+
+    async function loadComplaints() {
+      if (!officerActive) return;
+
+      const list = document.getElementById("complaintList");
+      list.textContent = "Loading complaints...";
+      editor.classList.add("hidden");
+
+      try {
+        const snapshot = await db.collection("complaintId")
+          .orderBy("createdAt", "desc").get();
+
+        list.replaceChildren();
+
+        if (snapshot.empty) {
+          list.textContent = "No complaints found.";
+          return;
+        }
+
+        snapshot.forEach((doc) => {
+          const data = doc.data();
+
+          const card = document.createElement("div");
+          card.className = "complaint";
+
+          const heading = document.createElement("strong");
+          heading.textContent = "Complaint ID: " + doc.id;
+
+          const details = document.createElement("p");
+          details.textContent =
+            "Name: " + (data.name || "Not provided") +
+            " | Category: " + (data.category || "Not provided") +
+            " | Area: " + (data.area || "Not provided");
+
+          const statusText = document.createElement("p");
+          statusText.textContent = "Status: " + (data.status || "Submitted");
+
+          const selectButton = document.createElement("button");
+          selectButton.textContent = "View / Update";
+          selectButton.onclick = () => selectComplaint(doc.id, data);
+
+          card.append(heading, details, statusText, selectButton);
+          list.appendChild(card);
+        });
+
+        showMessage("Complaints loaded.");
+      } catch (error) {
+        list.textContent = "Could not load complaints.";
+        showMessage("Error: " + error.message);
+      }
+    }
+
+    function selectComplaint(id, data) {
+      selectedComplaintId = id;
+
+      document.getElementById("selectedId").textContent =
+        "Complaint ID: " + id;
+
+      document.getElementById("status").value =
+        data.status || "Submitted";
+
+      document.getElementById("department").value =
+        data.department || "";
+
+      document.getElementById("remarks").value =
+        data.remarks || "";
+
+      editor.classList.remove("hidden");
+      showMessage("Complaint selected.");
+    }
+
+    document.getElementById("saveBtn").onclick = async () => {
+      if (!officerActive || !selectedComplaintId) return;
+
+      const status = document.getElementById("status").value;
+      const department = document.getElementById("department").value.trim();
+      const remarks = document.getElementById("remarks").value.trim();
+
+      try {
+        showMessage("Saving update...");
+
+        await db.collection("complaintId")
+          .doc(selectedComplaintId)
+          .update({
+            status: status,
+            department: department,
+            remarks: remarks,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+
+        showMessage("Complaint updated successfully.");
+        await loadComplaints();
+
+      } catch (error) {
+        showMessage("Update failed: " + error.message);
+      }
+    };
+
+    document.getElementById("refreshBtn").onclick = loadComplaints;
+
+    document.getElementById("logoutBtn").onclick = async () => {
+      await auth.signOut();
+      showMessage("Logged out.");
+    };
+  </script>
+</body>
+</html>
