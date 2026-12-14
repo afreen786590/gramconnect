@@ -1,4 +1,3 @@
-
 const groups = {
   Village: [
     "Water supply", "Road problems", "Streetlights", "Drainage",
@@ -50,7 +49,7 @@ function statusClass(s = "") {
   return String(s).replace(/\s+/g, "-");
 }
 
-// UNIQUE QR CODE FOR EACH COMPLAINT
+// INDIVIDUAL QR CODE FOR EACH COMPLAINT
 
 function createComplaintQR(complaintId) {
   const link = new URL(
@@ -121,12 +120,6 @@ function fillCategories(group, selectId = "category", selected = "") {
 if ($("issueGroup")) {
   $("issueGroup").addEventListener("change", function () {
     fillCategories(this.value, "category");
-  });
-}
-
-if ($("qrGroup")) {
-  $("qrGroup").addEventListener("change", function () {
-    fillCategories(this.value, "qrCategory");
   });
 }
 
@@ -238,10 +231,16 @@ if ($("startRecord")) {
 
           reader.onload = () => {
             audioData = reader.result;
-            $("audioPreview").src = audioData;
-            $("audioPreview").hidden = false;
-            $("deleteAudio").hidden = false;
-            $("recordStatus").textContent = "Recording ready";
+
+            if ($("audioPreview")) {
+              $("audioPreview").src = audioData;
+              $("audioPreview").hidden = false;
+            }
+
+            if ($("deleteAudio")) $("deleteAudio").hidden = false;
+            if ($("recordStatus")) {
+              $("recordStatus").textContent = "Recording ready";
+            }
           };
 
           reader.readAsDataURL(blob);
@@ -388,12 +387,13 @@ if ($("complaintForm")) {
           <p>Keep this ID safely to track your complaint.</p>
 
           <p>
-            You can generate your personal QR code in the QR Code section.
+            You can generate your individual QR code
+            in the QR Code section using this Complaint ID.
           </p>
         </div>
       `;
 
-      $("trackId").value = item.id;
+      if ($("trackId")) $("trackId").value = item.id;
 
       $("complaintForm").reset();
 
@@ -402,9 +402,11 @@ if ($("complaintForm")) {
 
       showPreviews("photoPreview", []);
 
-      $("audioPreview").hidden = true;
-      $("deleteAudio").hidden = true;
-      $("recordStatus").textContent = "No recording";
+      if ($("audioPreview")) $("audioPreview").hidden = true;
+      if ($("deleteAudio")) $("deleteAudio").hidden = true;
+      if ($("recordStatus")) {
+        $("recordStatus").textContent = "No recording";
+      }
 
       fillCategories("", "category");
 
@@ -422,9 +424,9 @@ if ($("complaintForm")) {
 
 // DISPLAY COMPLAINT
 
-async function renderTrack(c) {
+function renderTrack(c) {
   if (!c) {
-    $("trackResult").innerHTML = "";
+    if ($("trackResult")) $("trackResult").innerHTML = "";
     return;
   }
 
@@ -484,7 +486,7 @@ if ($("trackForm")) {
   $("trackForm").addEventListener("submit", async e => {
     e.preventDefault();
 
-    const id = $("trackId").value.trim();
+    const id = $("trackId").value.trim().toUpperCase();
 
     if (!id) return;
 
@@ -526,7 +528,7 @@ if ($("trackForm")) {
   });
 }
 
-// AUTOMATIC TRACKING WHEN UNIQUE QR IS SCANNED
+// AUTOMATIC TRACKING WHEN INDIVIDUAL QR IS SCANNED
 
 async function openComplaintFromQR() {
   const params = new URLSearchParams(location.search);
@@ -537,8 +539,10 @@ async function openComplaintFromQR() {
 
   if (!complaintId) return;
 
-  $("trackId").value = complaintId;
-  $("trackResult").textContent = "Loading your complaint...";
+  if ($("trackId")) $("trackId").value = complaintId;
+  if ($("trackResult")) {
+    $("trackResult").textContent = "Loading your complaint...";
+  }
 
   try {
     const user = await getCurrentUser();
@@ -580,7 +584,7 @@ async function openComplaintFromQR() {
   }
 }
 
-// PERSONAL COMPLAINT QR GENERATOR
+// PERSONAL INDIVIDUAL COMPLAINT QR GENERATOR
 
 const qrSection = $("qr");
 
@@ -621,6 +625,8 @@ if (qrSection && !$("personalQrBox")) {
   qrSection.prepend(box);
 }
 
+// GENERATE QR AFTER ENTERING COMPLAINT ID
+
 if ($("makeComplaintQr")) {
   $("makeComplaintQr").addEventListener("click", async () => {
     const id = $("qrComplaintId").value.trim().toUpperCase();
@@ -653,7 +659,7 @@ if ($("makeComplaintQr")) {
       const qr = createComplaintQR(id);
 
       output.innerHTML = `
-        <h3>Your Complaint QR Code</h3>
+        <h3>Your Individual Complaint QR Code</h3>
 
         <img
           src="${qr.image}"
@@ -689,67 +695,6 @@ if ($("makeComplaintQr")) {
   });
 }
 
-// GENERAL QR CODE GENERATION
-
-if ($("makeQr")) {
-  $("makeQr").addEventListener("click", () => {
-    const raw = $("siteUrl").value.trim();
-
-    try {
-      const u = new URL(raw);
-
-      if (!["https:", "http:"].includes(u.protocol)) {
-        throw Error();
-      }
-
-      u.searchParams.set("group", $("qrGroup").value);
-      u.searchParams.set("category", $("qrCategory").value);
-      u.searchParams.set("area", $("qrArea").value.trim());
-
-      const link = u.toString();
-
-      $("qrOutput").innerHTML = `
-        <img
-          alt="QR code for complaint form"
-          src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(link)}"
-        >
-
-        <p>
-          <b>QR destination:</b><br>
-          ${escapeHtml(link)}
-          <br>
-          <small>Scan with a phone camera to open the complaint form.</small>
-        </p>
-      `;
-
-    } catch (error) {
-      $("qrOutput").textContent =
-        "Enter a valid public website URL beginning with https://";
-    }
-  });
-}
-
-// GENERAL QR CODE PREFILL
-
-function applyQrPrefill() {
-  const p = new URLSearchParams(location.search);
-
-  const g = p.get("group");
-  const cat = p.get("category");
-  const area = p.get("area");
-
-  if (g && groups[g]) {
-    $("issueGroup").value = g;
-    fillCategories(g, "category", cat || "");
-  }
-
-  if (area) $("area").value = area;
-
-  if (g || cat || area) {
-    location.hash = "#submit";
-  }
-}
-
 // LANGUAGE SWITCHING
 
 if ($("languageBtn")) {
@@ -768,7 +713,5 @@ if ($("languageBtn")) {
 // INITIALIZE WEBSITE
 
 fillCategories("", "category");
-fillCategories("", "qrCategory");
 
-applyQrPrefill();
 openComplaintFromQR();
