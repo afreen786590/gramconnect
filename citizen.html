@@ -144,33 +144,42 @@
       recaptchaVerifier.render();
     }
 
-    auth.onAuthStateChanged(async (user) => {
-      if (!user) {
-        registration.classList.remove("hidden");
-        loggedIn.classList.add("hidden");
-        return;
-      }
+    
+auth.onAuthStateChanged(async (user) => {
+  if (!user) {
+    registration.classList.remove("hidden");
+    loggedIn.classList.add("hidden");
+    return;
+  }
 
-      try {
-        const profile = await db.collection("citizens")
-          .doc(user.uid).get();
+  if (!user.phoneNumber) {
+    registration.classList.remove("hidden");
+    loggedIn.classList.add("hidden");
+    showMessage("Please log out from the officer account and register using your mobile number.");
+    return;
+  }
 
-        if (profile.exists) {
-          registration.classList.add("hidden");
-          loggedIn.classList.remove("hidden");
-          document.getElementById("welcome").textContent =
-            "Welcome, " + profile.data().name + "!";
-        } else {
-          registration.classList.remove("hidden");
-          loggedIn.classList.add("hidden");
-          showMessage("Please enter your name to complete registration.");
-          document.getElementById("citizenPhone").value =
-            user.phoneNumber.replace("+91", "");
-        }
-      } catch (error) {
-        showMessage("Could not load your profile: " + error.message);
-      }
-    });
+  try {
+    const profile = await db.collection("citizens")
+      .doc(user.uid).get();
+
+    if (profile.exists) {
+      registration.classList.add("hidden");
+      loggedIn.classList.remove("hidden");
+      document.getElementById("welcome").textContent =
+        "Welcome, " + profile.data().name + "!";
+    } else {
+      registration.classList.remove("hidden");
+      loggedIn.classList.add("hidden");
+      showMessage("Please enter your name to complete registration.");
+      document.getElementById("citizenPhone").value =
+        user.phoneNumber.replace("+91", "");
+    }
+  } catch (error) {
+    showMessage("Could not load your profile: " + error.message);
+  }
+});
+
 
     document.getElementById("sendOtp").addEventListener("click", async () => {
       const name = document.getElementById("citizenName").value.trim();
