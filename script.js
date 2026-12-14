@@ -27,6 +27,8 @@ let mediaRecorder = null;
 let audioChunks = [];
 let currentLang = "en";
 
+// HTML SAFETY
+
 function escapeHtml(s = "") {
   return String(s).replace(/[&<>"']/g, c => ({
     "&": "&amp;",
@@ -36,6 +38,8 @@ function escapeHtml(s = "") {
     "'": "&#39;"
   }[c]));
 }
+
+// COMPLAINT ID
 
 function makeId() {
   const token = crypto.randomUUID().slice(0, 8).toUpperCase();
@@ -66,8 +70,10 @@ async function getCurrentUser() {
   });
 }
 
+// GET CITIZEN PROFILE
+
 async function getCitizenProfile(user) {
-  if (!user || !user.phoneNumber) return null;
+  if (!user || user.isAnonymous !== true) return null;
 
   const profile = await db.collection("citizens")
     .doc(user.uid)
@@ -112,8 +118,10 @@ function readImage(file) {
     }
 
     const reader = new FileReader();
+
     reader.onload = () => resolve(reader.result);
     reader.onerror = () => reject(Error("Could not read image."));
+
     reader.readAsDataURL(file);
   });
 }
@@ -151,7 +159,9 @@ $("complaintPhotos").addEventListener("change", async e => {
     for (const file of files) {
       photoData.push(await readImage(file));
     }
+
     showPreviews("photoPreview", photoData);
+
   } catch (err) {
     input.value = "";
     photoData = [];
@@ -219,7 +229,10 @@ $("startRecord").addEventListener("click", async () => {
     $("recordStatus").textContent = "Recording...";
 
   } catch (err) {
-    if (stream) stream.getTracks().forEach(track => track.stop());
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+    }
+
     alert("Recording error: " + err.message);
   }
 });
@@ -234,6 +247,7 @@ $("stopRecord").addEventListener("click", () => {
 
 $("deleteAudio").addEventListener("click", () => {
   audioData = "";
+
   $("audioPreview").removeAttribute("src");
   $("audioPreview").hidden = true;
   $("deleteAudio").hidden = true;
@@ -256,9 +270,9 @@ $("complaintForm").addEventListener("submit", async e => {
   try {
     const user = await getCurrentUser();
 
-    if (!user || !user.phoneNumber) {
+    if (!user || user.isAnonymous !== true) {
       submitMessage.textContent =
-        "Please register or log in using Citizen Login before submitting.";
+        "Please register through Citizen Login before submitting.";
       return;
     }
 
@@ -270,10 +284,16 @@ $("complaintForm").addEventListener("submit", async e => {
       return;
     }
 
+    const now = new Date().toISOString();
+
     const item = {
       id: makeId(),
       ownerUid: user.uid,
+
+      // Citizen details
       name: profile.name,
+      phone: profile.phone,
+
       reporterType: $("reporterType").value,
       group: $("issueGroup").value,
       category: $("category").value,
@@ -281,20 +301,21 @@ $("complaintForm").addEventListener("submit", async e => {
       place: $("place").value.trim(),
       description: $("description").value.trim(),
 
-      // Photo and audio storage will be connected separately.
+      // Media storage will be connected separately
       photos: [],
       audio: "",
       solutionPhoto: "",
+      solutionPhotoURL: "",
 
       status: "Submitted",
       department: "",
       remarks: "",
-      createdAt: new Date().toISOString(),
+      createdAt: now,
 
       history: [{
         status: "Submitted",
         note: "Complaint received.",
-        at: new Date().toISOString()
+        at: now
       }],
 
       feedback: ""
@@ -325,6 +346,7 @@ $("complaintForm").addEventListener("submit", async e => {
     audioData = "";
 
     showPreviews("photoPreview", []);
+
     $("audioPreview").hidden = true;
     $("deleteAudio").hidden = true;
     $("recordStatus").textContent = "No recording";
@@ -350,10 +372,14 @@ async function renderTrack(c) {
     return;
   }
 
+  const solvedPhoto = c.solutionPhotoURL || c.solutionPhoto || "";
+
   $("trackResult").innerHTML = `
     <article class="result-card">
+
       <div class="result-top">
         <strong>${escapeHtml(c.id)} • ${escapeHtml(c.category)}</strong>
+
         <span class="status ${statusClass(c.status)}">
           ${escapeHtml(c.status)}
         </span>
@@ -370,17 +396,28 @@ async function renderTrack(c) {
       <p><b>Officer response:</b>
       ${escapeHtml(c.remarks || "No officer update yet")}</p>
 
+      ${solvedPhoto ? `
+        <p><b>Solved problem photo:</b></p>
+        <img
+          src="${escapeHtml(solvedPhoto)}"
+          alt="Solved problem"
+          style="max-width:220px;width:100%;border-radius:8px;"
+        >
+      ` : ""}
+
       <div class="timeline">
         <strong>Progress history</strong>
+
         ${(c.history || []).map(h => `
           <div class="timeline-item">
             <b>${escapeHtml(h.status)}</b> —
-            ${escapeHtml(h.note)}
+            ${escapeHtml(h.note || "")}
             <br>
             <small>${h.at ? new Date(h.at).toLocaleString() : ""}</small>
           </div>
         `).join("")}
       </div>
+
     </article>
   `;
 }
@@ -399,7 +436,7 @@ $("trackForm").addEventListener("submit", async e => {
   try {
     const user = await getCurrentUser();
 
-    if (!user || !user.phoneNumber) {
+    if (!user || user.isAnonymous !== true) {
       $("trackResult").textContent =
         "Please log in through Citizen Login to track your complaint.";
       return;
@@ -454,6 +491,7 @@ $("makeQr").addEventListener("click", () => {
         alt="QR code for complaint form"
         src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(link)}"
       >
+
       <p>
         <b>QR destination:</b><br>
         ${escapeHtml(link)}
