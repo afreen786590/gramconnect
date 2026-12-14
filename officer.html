@@ -30,7 +30,6 @@
 
     header a {
       color: white;
-      text-decoration: underline;
     }
 
     .card {
@@ -91,28 +90,41 @@
 
     .details {
       line-height: 1.6;
+      white-space: pre-line;
       overflow-wrap: anywhere;
-    }
-
-    .history {
-      background: #f1f7f4;
-      padding: 10px;
-      border-radius: 6px;
-      margin: 8px 0;
-    }
-
-    .logout {
-      background: #b3261e;
-    }
-
-    .logout:hover {
-      background: #8d1d17;
     }
 
     label {
       display: block;
       margin-top: 12px;
       font-weight: bold;
+    }
+
+    #solutionPreview {
+      display: block;
+      width: 100%;
+      max-width: 350px;
+      max-height: 350px;
+      object-fit: contain;
+      margin: 10px auto;
+      border-radius: 10px;
+      border: 1px solid #ddd;
+    }
+
+    .logout {
+      background: #b3261e;
+    }
+
+    .remove {
+      background: #b3261e;
+    }
+
+    .note {
+      background: #fff8e1;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      line-height: 1.5;
     }
   </style>
 </head>
@@ -140,7 +152,6 @@
   <div class="card hidden" id="dashboard">
 
     <h3>Officer Dashboard</h3>
-
     <p>Manage and update citizen complaints.</p>
 
     <button id="refreshBtn">Refresh Complaints</button>
@@ -175,10 +186,32 @@
       <textarea id="remarks" rows="4"
         placeholder="Enter remarks or action taken"></textarea>
 
+      <label>Upload Solved Work Image</label>
+
+      <input type="file"
+        id="solutionImage"
+        accept="image/*">
+
+      <div id="solutionPreviewBox" class="hidden">
+        <p><strong>Selected Image Preview:</strong></p>
+
+        <img id="solutionPreview" alt="Solved work preview">
+
+        <button type="button"
+          id="removeSolutionImage"
+          class="remove">
+          Remove Image
+        </button>
+      </div>
+
+      <p class="note">
+        Note: This is a temporary image preview for demonstration.
+        The image is not permanently uploaded or visible to citizens.
+      </p>
+
       <button id="saveBtn">Save Update</button>
 
-      <button id="cancelBtn"
-        style="background:#666;">
+      <button id="cancelBtn" style="background:#666;">
         Cancel
       </button>
 
@@ -214,11 +247,17 @@
     let officerActive = false;
     let selectedComplaintId = null;
     let selectedComplaintData = null;
+    let solutionImageURL = null;
 
     const message = document.getElementById("message");
     const loginSection = document.getElementById("loginSection");
     const dashboard = document.getElementById("dashboard");
     const editor = document.getElementById("editor");
+
+    const solutionImage = document.getElementById("solutionImage");
+    const solutionPreview = document.getElementById("solutionPreview");
+    const solutionPreviewBox =
+      document.getElementById("solutionPreviewBox");
 
     function showMessage(text) {
       message.textContent = text;
@@ -228,6 +267,17 @@
       return value === undefined || value === null
         ? "Not provided"
         : String(value);
+    }
+
+    function clearSolutionImage() {
+      if (solutionImageURL) {
+        URL.revokeObjectURL(solutionImageURL);
+      }
+
+      solutionImageURL = null;
+      solutionImage.value = "";
+      solutionPreview.removeAttribute("src");
+      solutionPreviewBox.classList.add("hidden");
     }
 
     async function checkOfficer(user) {
@@ -304,6 +354,7 @@
       list.textContent = "Loading complaints...";
 
       editor.classList.add("hidden");
+      clearSolutionImage();
 
       selectedComplaintId = null;
       selectedComplaintData = null;
@@ -337,11 +388,16 @@
           details.className = "details";
 
           details.textContent =
-            "Citizen: " + safeText(data.citizenName) +
-            "\nPhone: " + safeText(data.citizenPhone) +
+            "Citizen: " + safeText(data.name) +
+            "\nPhone: " + safeText(data.phone) +
             "\nCategory: " + safeText(data.category) +
             "\nGroup: " + safeText(data.group) +
-            "\nArea: " + safeText(data.area);
+            "\nArea: " + safeText(data.area) +
+            "\nPlace: " + safeText(data.place);
+
+          const description = document.createElement("p");
+          description.textContent =
+            "Description: " + safeText(data.description);
 
           const statusText = document.createElement("p");
           statusText.textContent =
@@ -357,6 +413,7 @@
           card.append(
             heading,
             details,
+            description,
             statusText,
             selectButton
           );
@@ -376,6 +433,8 @@
     }
 
     function selectComplaint(id, data) {
+
+      clearSolutionImage();
 
       selectedComplaintId = id;
       selectedComplaintData = data;
@@ -400,8 +459,43 @@
         behavior: "smooth",
         block: "start"
       });
-
     }
+
+    solutionImage.addEventListener("change", function () {
+
+      const file = this.files[0];
+
+      if (!file) return;
+
+      if (!file.type.startsWith("image/")) {
+        showMessage("Please select an image.");
+        clearSolutionImage();
+        return;
+      }
+
+      if (file.size > 2 * 1024 * 1024) {
+        showMessage("Image must be smaller than 2 MB.");
+        clearSolutionImage();
+        return;
+      }
+
+      clearSolutionImage();
+
+      solutionImageURL = URL.createObjectURL(file);
+
+      solutionPreview.src = solutionImageURL;
+
+      solutionPreviewBox.classList.remove("hidden");
+
+      showMessage("Solved image selected successfully.");
+    });
+
+    document.getElementById("removeSolutionImage").onclick = () => {
+
+      clearSolutionImage();
+
+      showMessage("Selected image removed.");
+    };
 
     document.getElementById("saveBtn").onclick = async () => {
 
@@ -441,9 +535,8 @@
 
         const historyEntry = {
           status: status,
-          remarks: remarks,
-          department: department,
-          updatedAt: new Date().toISOString()
+          note: remarks,
+          at: new Date().toISOString()
         };
 
         await complaintRef.update({
@@ -477,6 +570,8 @@
 
       editor.classList.add("hidden");
 
+      clearSolutionImage();
+
       selectedComplaintId = null;
       selectedComplaintData = null;
 
@@ -490,6 +585,7 @@
       try {
         await auth.signOut();
         officerActive = false;
+        clearSolutionImage();
         showMessage("Logged out successfully.");
       } catch (error) {
         showMessage("Logout failed: " + error.message);
