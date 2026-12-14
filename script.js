@@ -1,4 +1,3 @@
-
 const groups = {
   Village: [
     "Water supply", "Road problems", "Streetlights", "Drainage",
@@ -48,6 +47,27 @@ function makeId() {
 
 function statusClass(s = "") {
   return String(s).replace(/\s+/g, "-");
+}
+
+// UNIQUE QR CODE FOR EACH COMPLAINT
+
+function createComplaintQR(complaintId) {
+  const link = new URL(
+    "https://afreen786590.github.io/gramconnect/portal.html"
+  );
+
+  link.searchParams.set("track", complaintId);
+
+  const trackingLink = link.toString();
+
+  const qrImage =
+    "https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=" +
+    encodeURIComponent(trackingLink);
+
+  return {
+    link: trackingLink,
+    image: qrImage
+  };
 }
 
 // REMOVE OLD OFFICER SECTION FROM CITIZEN WEBSITE
@@ -290,7 +310,6 @@ $("complaintForm").addEventListener("submit", async e => {
       id: makeId(),
       ownerUid: user.uid,
 
-      // Citizen details
       name: profile.name,
       phone: profile.phone,
 
@@ -301,7 +320,6 @@ $("complaintForm").addEventListener("submit", async e => {
       place: $("place").value.trim(),
       description: $("description").value.trim(),
 
-      // Media storage will be connected separately
       photos: [],
       audio: "",
       solutionPhoto: "",
@@ -333,10 +351,63 @@ $("complaintForm").addEventListener("submit", async e => {
       throw new Error("Complaint was not found after saving.");
     }
 
-    submitMessage.innerHTML =
-      `Complaint submitted successfully! Your complaint ID is
-      <strong>${escapeHtml(item.id)}</strong>.
-      Save this ID to track your complaint.`;
+    // GENERATE THIS COMPLAINT'S UNIQUE QR CODE
+
+    const complaintQR = createComplaintQR(item.id);
+
+    submitMessage.innerHTML = `
+      <div style="
+        padding:15px;
+        margin-top:12px;
+        background:#eaf7ef;
+        border-radius:10px;
+        text-align:center;
+      ">
+
+        <h3 style="color:#176b45;">
+          Complaint submitted successfully!
+        </h3>
+
+        <p>Your Complaint ID:</p>
+
+        <h2 style="color:#176b45;">
+          ${escapeHtml(item.id)}
+        </h2>
+
+        <p>Your individual complaint QR code:</p>
+
+        <img
+          src="${complaintQR.image}"
+          alt="Unique complaint QR code"
+          style="
+            width:220px;
+            max-width:100%;
+            background:white;
+            padding:8px;
+            border-radius:8px;
+          "
+        >
+
+        <p>
+          Scan this QR code later to open your complaint tracking page.
+        </p>
+
+        <p>
+          <a
+            href="${escapeHtml(complaintQR.link)}"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open my tracking page
+          </a>
+        </p>
+
+        <p>
+          <b>Keep this QR code and Complaint ID safely.</b>
+        </p>
+
+      </div>
+    `;
 
     $("trackId").value = item.id;
 
@@ -468,7 +539,56 @@ $("trackForm").addEventListener("submit", async e => {
   }
 });
 
-// QR CODE GENERATION
+// AUTOMATIC TRACKING WHEN UNIQUE QR IS SCANNED
+
+async function openComplaintFromQR() {
+  const params = new URLSearchParams(location.search);
+  const complaintId = params.get("track");
+
+  if (!complaintId) return;
+
+  $("trackId").value = complaintId;
+  $("trackResult").textContent = "Loading your complaint...";
+
+  try {
+    const user = await getCurrentUser();
+
+    if (!user || user.isAnonymous !== true) {
+      $("trackResult").textContent =
+        "Please register through Citizen Login to track your complaint.";
+      return;
+    }
+
+    const doc = await db.collection("complaintId")
+      .doc(complaintId)
+      .get();
+
+    if (!doc.exists) {
+      $("trackResult").textContent = "Complaint not found.";
+      return;
+    }
+
+    const complaint = doc.data();
+
+    if (complaint.ownerUid !== user.uid) {
+      $("trackResult").textContent =
+        "This complaint does not belong to your account.";
+      return;
+    }
+
+    renderTrack(complaint);
+
+    location.hash = "#track";
+
+  } catch (error) {
+    console.error("QR tracking error:", error);
+
+    $("trackResult").textContent =
+      "Could not load complaint. Please try again.";
+  }
+}
+
+// GENERAL QR CODE GENERATION
 
 $("makeQr").addEventListener("click", () => {
   const raw = $("siteUrl").value.trim();
@@ -506,7 +626,7 @@ $("makeQr").addEventListener("click", () => {
   }
 });
 
-// QR CODE PREFILL
+// GENERAL QR CODE PREFILL
 
 function applyQrPrefill() {
   const p = new URLSearchParams(location.search);
@@ -546,3 +666,4 @@ fillCategories("", "category");
 fillCategories("", "qrCategory");
 
 applyQrPrefill();
+openComplaintFromQR();
