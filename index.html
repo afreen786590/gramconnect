@@ -57,12 +57,6 @@
     .hidden {
       display: none;
     }
-    .back {
-      display: block;
-      text-align: center;
-      color: #147a48;
-      margin-top: 15px;
-    }
   </style>
 </head>
 
@@ -84,13 +78,12 @@
 
     <div id="loggedIn" class="hidden">
       <h3 id="welcome"></h3>
-      <p>You are registered on this device.</p>
+      <p>Registration successful!</p>
+      <button id="continueBtn">Continue to Complaint Portal</button>
       <button id="logout">Logout</button>
-      <a class="back" href="index.html">Go to Complaint Portal</a>
     </div>
 
     <p id="message"></p>
-    <a class="back" href="index.html">Back to GramConnect</a>
   </div>
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -117,11 +110,18 @@
     const loggedIn = document.getElementById("loggedIn");
     const registerBtn = document.getElementById("registerBtn");
 
-    auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
-
     function showMessage(text) {
       message.textContent = text;
     }
+
+    function openPortal() {
+      window.location.replace("portal.html");
+    }
+
+    auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)
+      .catch(error => {
+        showMessage("Authentication error: " + error.message);
+      });
 
     auth.onAuthStateChanged(async (user) => {
       if (!user) {
@@ -147,6 +147,13 @@
 
           document.getElementById("welcome").textContent =
             "Welcome, " + profile.data().name + "!";
+
+          showMessage("Opening Complaint Portal...");
+
+          setTimeout(() => {
+            openPortal();
+          }, 1000);
+
         } else {
           registration.classList.remove("hidden");
           loggedIn.classList.add("hidden");
@@ -194,7 +201,17 @@
           createdAt: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
 
-        showMessage("Registration successful!");
+        registration.classList.add("hidden");
+        loggedIn.classList.remove("hidden");
+
+        document.getElementById("welcome").textContent =
+          "Welcome, " + name + "!";
+
+        showMessage("Registration successful! Opening portal...");
+
+        setTimeout(() => {
+          openPortal();
+        }, 1000);
 
       } catch (error) {
         showMessage("Registration error: " + error.message);
@@ -203,9 +220,13 @@
       }
     });
 
+    document.getElementById("continueBtn").addEventListener("click", openPortal);
+
     document.getElementById("logout").addEventListener("click", async () => {
       try {
         await auth.signOut();
+        registration.classList.remove("hidden");
+        loggedIn.classList.add("hidden");
         showMessage("You have logged out.");
       } catch (error) {
         showMessage("Logout error: " + error.message);
@@ -214,3 +235,4 @@
   </script>
 </body>
 </html>
+
