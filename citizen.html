@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -80,21 +79,14 @@
         placeholder="10-digit mobile number"
         maxlength="10">
 
-      <button id="sendOtp">Send OTP</button>
-
-      <div id="recaptcha-container"></div>
-
-      <div id="otpSection" class="hidden">
-        <input id="otpCode" type="text"
-          placeholder="Enter OTP" maxlength="6">
-        <button id="verifyOtp">Verify OTP</button>
-      </div>
+      <button id="registerBtn">Register</button>
     </div>
 
     <div id="loggedIn" class="hidden">
       <h3 id="welcome"></h3>
       <p>You are registered on this device.</p>
       <button id="logout">Logout</button>
+      <a class="back" href="index.html">Go to Complaint Portal</a>
     </div>
 
     <p id="message"></p>
@@ -120,12 +112,10 @@
     const auth = firebase.auth();
     const db = firebase.firestore();
 
-    let confirmationResult;
-    let recaptchaVerifier;
-
     const message = document.getElementById("message");
     const registration = document.getElementById("registration");
     const loggedIn = document.getElementById("loggedIn");
+    const registerBtn = document.getElementById("registerBtn");
 
     auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
 
@@ -133,55 +123,41 @@
       message.textContent = text;
     }
 
-    function setupRecaptcha() {
-      if (recaptchaVerifier) return;
+    auth.onAuthStateChanged(async (user) => {
+      if (!user) {
+        registration.classList.remove("hidden");
+        loggedIn.classList.add("hidden");
+        return;
+      }
 
-      recaptchaVerifier = new firebase.auth.RecaptchaVerifier(
-        "recaptcha-container",
-        { size: "normal" }
-      );
+      if (!user.isAnonymous) {
+        registration.classList.remove("hidden");
+        loggedIn.classList.add("hidden");
+        showMessage("Please log out from the officer account before citizen registration.");
+        return;
+      }
 
-      recaptchaVerifier.render();
-    }
+      try {
+        const profile = await db.collection("citizens")
+          .doc(user.uid).get();
 
-    
-auth.onAuthStateChanged(async (user) => {
-  if (!user) {
-    registration.classList.remove("hidden");
-    loggedIn.classList.add("hidden");
-    return;
-  }
+        if (profile.exists) {
+          registration.classList.add("hidden");
+          loggedIn.classList.remove("hidden");
 
-  if (!user.phoneNumber) {
-    registration.classList.remove("hidden");
-    loggedIn.classList.add("hidden");
-    showMessage("Please log out from the officer account and register using your mobile number.");
-    return;
-  }
+          document.getElementById("welcome").textContent =
+            "Welcome, " + profile.data().name + "!";
+        } else {
+          registration.classList.remove("hidden");
+          loggedIn.classList.add("hidden");
+          showMessage("Please complete your registration.");
+        }
+      } catch (error) {
+        showMessage("Could not load profile: " + error.message);
+      }
+    });
 
-  try {
-    const profile = await db.collection("citizens")
-      .doc(user.uid).get();
-
-    if (profile.exists) {
-      registration.classList.add("hidden");
-      loggedIn.classList.remove("hidden");
-      document.getElementById("welcome").textContent =
-        "Welcome, " + profile.data().name + "!";
-    } else {
-      registration.classList.remove("hidden");
-      loggedIn.classList.add("hidden");
-      showMessage("Please enter your name to complete registration.");
-      document.getElementById("citizenPhone").value =
-        user.phoneNumber.replace("+91", "");
-    }
-  } catch (error) {
-    showMessage("Could not load your profile: " + error.message);
-  }
-});
-
-
-    document.getElementById("sendOtp").addEventListener("click", async () => {
+    registerBtn.addEventListener("click", async () => {
       const name = document.getElementById("citizenName").value.trim();
       const phone = document.getElementById("citizenPhone").value.trim();
 
@@ -195,57 +171,35 @@ auth.onAuthStateChanged(async (user) => {
         return;
       }
 
+      registerBtn.disabled = true;
+
       try {
-        showMessage("Preparing OTP verification...");
-        setupRecaptcha();
+        showMessage("Registering citizen...");
 
-        const appVerifier = recaptchaVerifier;
-        confirmationResult = await auth.signInWithPhoneNumber(
-          "+91" + phone,
-          appVerifier
-        );
+        let user = auth.currentUser;
 
-        document.getElementById("otpSection").classList.remove("hidden");
-        showMessage("OTP sent. Please check your phone.");
-      } catch (error) {
-        showMessage("OTP error: " + error.message);
-
-        if (recaptchaVerifier) {
-          recaptchaVerifier.clear();
-          recaptchaVerifier = null;
+        if (user && !user.isAnonymous) {
+          throw new Error("Please log out from the officer account first.");
         }
-      }
-    });
 
-    document.getElementById("verifyOtp").addEventListener("click", async () => {
-      const code = document.getElementById("otpCode").value.trim();
-      const name = document.getElementById("citizenName").value.trim();
-
-      if (!confirmationResult) {
-        showMessage("Please request an OTP first.");
-        return;
-      }
-
-      if (!/^[0-9]{6}$/.test(code)) {
-        showMessage("Enter the 6-digit OTP.");
-        return;
-      }
-
-      try {
-        showMessage("Verifying OTP...");
-        const result = await confirmationResult.confirm(code);
-        const user = result.user;
+        if (!user) {
+          const result = await auth.signInAnonymously();
+          user = result.user;
+        }
 
         await db.collection("citizens").doc(user.uid).set({
           uid: user.uid,
           name: name,
-          phone: user.phoneNumber,
+          phone: "+91" + phone,
           createdAt: firebase.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
 
         showMessage("Registration successful!");
+
       } catch (error) {
-        showMessage("Verification error: " + error.message);
+        showMessage("Registration error: " + error.message);
+      } finally {
+        registerBtn.disabled = false;
       }
     });
 
@@ -254,7 +208,7 @@ auth.onAuthStateChanged(async (user) => {
         await auth.signOut();
         showMessage("You have logged out.");
       } catch (error) {
-        showMessage(error.message);
+        showMessage("Logout error: " + error.message);
       }
     });
   </script>
