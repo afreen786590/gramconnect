@@ -528,31 +528,29 @@ if ($("trackForm")) {
   });
 }
 
-// AUTOMATIC TRACKING WHEN INDIVIDUAL QR IS SCANNED
+
+// AUTOMATIC PUBLIC TRACKING WHEN INDIVIDUAL QR IS SCANNED
 
 async function openComplaintFromQR() {
   const params = new URLSearchParams(location.search);
 
-  const complaintId =
+  const complaintId = (
     params.get("track") ||
-    sessionStorage.getItem("gramconnect_pending_track");
+    sessionStorage.getItem("gramconnect_pending_track") ||
+    ""
+  ).trim().toUpperCase();
 
   if (!complaintId) return;
 
-  if ($("trackId")) $("trackId").value = complaintId;
+  if ($("trackId")) {
+    $("trackId").value = complaintId;
+  }
+
   if ($("trackResult")) {
     $("trackResult").textContent = "Loading your complaint...";
   }
 
   try {
-    const user = await getCurrentUser();
-
-    if (!user || user.isAnonymous !== true) {
-      $("trackResult").textContent =
-        "Please register through Citizen Login to track your complaint.";
-      return;
-    }
-
     const doc = await db.collection("complaintId")
       .doc(complaintId)
       .get();
@@ -564,9 +562,8 @@ async function openComplaintFromQR() {
 
     const complaint = doc.data();
 
-    if (complaint.ownerUid !== user.uid) {
-      $("trackResult").textContent =
-        "This complaint does not belong to your account.";
+    if (complaint.id !== complaintId) {
+      $("trackResult").textContent = "Invalid complaint.";
       return;
     }
 
@@ -583,6 +580,7 @@ async function openComplaintFromQR() {
       "Could not load complaint. Please try again.";
   }
 }
+
 
 // GENERATE QR AFTER ENTERING COMPLAINT ID
 
