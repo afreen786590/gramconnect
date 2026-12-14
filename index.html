@@ -110,12 +110,27 @@
     const loggedIn = document.getElementById("loggedIn");
     const registerBtn = document.getElementById("registerBtn");
 
+    // PRESERVE COMPLAINT ID WHEN QR IS SCANNED
+    const qrTrackId = new URLSearchParams(location.search).get("track");
+
+    if (qrTrackId) {
+      sessionStorage.setItem("gramconnect_pending_track", qrTrackId);
+    }
+
     function showMessage(text) {
       message.textContent = text;
     }
 
     function openPortal() {
-      window.location.replace("portal.html");
+      const pendingTrack = sessionStorage.getItem("gramconnect_pending_track");
+
+      if (pendingTrack) {
+        window.location.replace(
+          "portal.html?track=" + encodeURIComponent(pendingTrack)
+        );
+      } else {
+        window.location.replace("portal.html");
+      }
     }
 
     auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)
@@ -225,6 +240,7 @@
     document.getElementById("logout").addEventListener("click", async () => {
       try {
         await auth.signOut();
+        sessionStorage.removeItem("gramconnect_pending_track");
         registration.classList.remove("hidden");
         loggedIn.classList.add("hidden");
         showMessage("You have logged out.");
@@ -235,4 +251,3 @@
   </script>
 </body>
 </html>
-
