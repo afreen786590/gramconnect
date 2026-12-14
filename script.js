@@ -1,4 +1,3 @@
-const STORAGE_KEY = "gramconnect_demo_complaints_v1";
 
 const groups = {
   Village: [
@@ -27,10 +26,6 @@ let audioData = "";
 let mediaRecorder = null;
 let audioChunks = [];
 let currentLang = "en";
-let officerActive = false;
-
-// FIREBASE CONNECTION
-// db and auth are initialized in index.html.
 
 function escapeHtml(s = "") {
   return String(s).replace(/[&<>"']/g, c => ({
@@ -51,7 +46,39 @@ function statusClass(s = "") {
   return String(s).replace(/\s+/g, "-");
 }
 
-// CATEGORY DROPDOWN
+// REMOVE OLD OFFICER SECTION FROM CITIZEN WEBSITE
+
+const oldOfficerSection = $("officer");
+if (oldOfficerSection) oldOfficerSection.remove();
+
+document.querySelectorAll('a[href="#officer"]').forEach(link => {
+  link.remove();
+});
+
+// AUTHENTICATION
+
+async function getCurrentUser() {
+  return new Promise(resolve => {
+    const unsubscribe = auth.onAuthStateChanged(user => {
+      unsubscribe();
+      resolve(user);
+    });
+  });
+}
+
+async function getCitizenProfile(user) {
+  if (!user || !user.phoneNumber) return null;
+
+  const profile = await db.collection("citizens")
+    .doc(user.uid)
+    .get();
+
+  if (!profile.exists) return null;
+
+  return profile.data();
+}
+
+// CATEGORY DROPDOWNS
 
 function fillCategories(group, selectId = "category", selected = "") {
   const sel = $(selectId);
@@ -133,21 +160,6 @@ $("complaintPhotos").addEventListener("change", async e => {
   }
 });
 
-$("solutionPhoto").addEventListener("change", async e => {
-  solutionPhotoData = "";
-  showPreviews("solutionPreview", []);
-
-  if (e.target.files[0]) {
-    try {
-      solutionPhotoData = await readImage(e.target.files[0]);
-      showPreviews("solutionPreview", [solutionPhotoData]);
-    } catch (err) {
-      e.target.value = "";
-      alert(err.message);
-    }
-  }
-});
-
 // VOICE RECORDING
 
 $("startRecord").addEventListener("click", async () => {
@@ -155,7 +167,7 @@ $("startRecord").addEventListener("click", async () => {
 
   try {
     if (!navigator.mediaDevices?.getUserMedia) {
-      throw Error("Microphone is unavailable. Open the website using HTTPS or localhost.");
+      throw Error("Microphone is unavailable. Open using HTTPS or localhost.");
     }
 
     if (!window.MediaRecorder) {
@@ -208,9 +220,7 @@ $("startRecord").addEventListener("click", async () => {
 
   } catch (err) {
     if (stream) stream.getTracks().forEach(track => track.stop());
-
     alert("Recording error: " + err.message);
-    console.error(err);
   }
 });
 
@@ -230,7 +240,7 @@ $("deleteAudio").addEventListener("click", () => {
   $("recordStatus").textContent = "No recording";
 });
 
-// SUBMIT COMPLAINT ONLINE
+// SUBMIT COMPLAINT
 
 $("complaintForm").addEventListener("submit", async e => {
   e.preventDefault();
@@ -240,63 +250,79 @@ $("complaintForm").addEventListener("submit", async e => {
     return;
   }
 
-  const item = {
-    id: makeId(),
-    name: $("reporterName").value.trim(),
-    reporterType: $("reporterType").value,
-    group: $("issueGroup").value,
-    category: $("category").value,
-    area: $("area").value.trim(),
-    place: $("place").value.trim(),
-    description: $("description").value.trim(),
-
-    // Media storage will be connected separately.
-    photos: [],
-    audio: "",
-    solutionPhoto: "",
-
-    status: "Submitted",
-    department: "",
-    remarks: "",
-    createdAt: new Date().toISOString(),
-
-    history: [{
-      status: "Submitted",
-      note: "Complaint received.",
-      at: new Date().toISOString()
-    }],
-
-    feedback: ""
-  };
-
-  $("submitMessage").textContent = "Submitting complaint...";
+  const submitMessage = $("submitMessage");
+  submitMessage.textContent = "Checking citizen login...";
 
   try {
+    const user = await getCurrentUser();
+
+    if (!user || !user.phoneNumber) {
+      submitMessage.textContent =
+        "Please register or log in using Citizen Login before submitting.";
+      return;
+    }
+
+    const profile = await getCitizenProfile(user);
+
+    if (!profile) {
+      submitMessage.textContent =
+        "Citizen profile not found. Please complete registration first.";
+      return;
+    }
+
+    const item = {
+      id: makeId(),
+      ownerUid: user.uid,
+      name: profile.name,
+      reporterType: $("reporterType").value,
+      group: $("issueGroup").value,
+      category: $("category").value,
+      area: $("area").value.trim(),
+      place: $("place").value.trim(),
+      description: $("description").value.trim(),
+
+      // Photo and audio storage will be connected separately.
+      photos: [],
+      audio: "",
+      solutionPhoto: "",
+
+      status: "Submitted",
+      department: "",
+      remarks: "",
+      createdAt: new Date().toISOString(),
+
+      history: [{
+        status: "Submitted",
+        note: "Complaint received.",
+        at: new Date().toISOString()
+      }],
+
+      feedback: ""
+    };
+
+    submitMessage.textContent = "Submitting complaint...";
+
     const ref = db.collection("complaintId").doc(item.id);
 
-console.log("Submitting complaint ID:", item.id);
-console.log("Firebase project:", firebase.app().options.projectId);
+    await ref.set(item);
 
-await ref.set(item);
+    const savedDoc = await ref.get();
 
-const savedDoc = await ref.get();
+    if (!savedDoc.exists) {
+      throw new Error("Complaint was not found after saving.");
+    }
 
-if (!savedDoc.exists) {
-  throw new Error("Complaint was not found after saving.");
-}
-
-console.log("Verified saved complaint:", savedDoc.id);
-
-    $("submitMessage").innerHTML =
+    submitMessage.innerHTML =
       `Complaint submitted successfully! Your complaint ID is
-      <strong>${escapeHtml(item.id)}</strong>. Save this ID to track your complaint.`;
+      <strong>${escapeHtml(item.id)}</strong>.
+      Save this ID to track your complaint.`;
 
     $("trackId").value = item.id;
 
     $("complaintForm").reset();
+
     photoData = [];
     audioData = "";
-    solutionPhotoData = "";
 
     showPreviews("photoPreview", []);
     $("audioPreview").hidden = true;
@@ -309,12 +335,14 @@ console.log("Verified saved complaint:", savedDoc.id);
 
   } catch (error) {
     console.error("Complaint submission error:", error);
-    $("submitMessage").textContent =
-      "Online submission failed. Please check your internet connection and Firebase rules.";
+
+    submitMessage.textContent =
+      "Submission failed. Please check your login and Firebase permissions. " +
+      error.message;
   }
 });
 
-// TRACK COMPLAINT FROM FIRESTORE
+// DISPLAY COMPLAINT
 
 async function renderTrack(c) {
   if (!c) {
@@ -357,6 +385,8 @@ async function renderTrack(c) {
   `;
 }
 
+// TRACK ONLY OWN COMPLAINTS
+
 $("trackForm").addEventListener("submit", async e => {
   e.preventDefault();
 
@@ -364,259 +394,40 @@ $("trackForm").addEventListener("submit", async e => {
 
   if (!id) return;
 
-  $("trackResult").textContent = "Checking complaint...";
+  $("trackResult").textContent = "Checking your complaint...";
 
   try {
-    const doc = await db.collection("complaintId").doc(id).get();
+    const user = await getCurrentUser();
 
-    if (!doc.exists) {
-      $("trackResult").innerHTML =
-        '<p class="form-message">No complaint found. Check the ID and try again.</p>';
+    if (!user || !user.phoneNumber) {
+      $("trackResult").textContent =
+        "Please log in through Citizen Login to track your complaint.";
       return;
     }
 
-    renderTrack(doc.data());
+    const doc = await db.collection("complaintId").doc(id).get();
+
+    if (!doc.exists) {
+      $("trackResult").textContent =
+        "No complaint found. Check the ID and try again.";
+      return;
+    }
+
+    const complaint = doc.data();
+
+    if (complaint.ownerUid !== user.uid) {
+      $("trackResult").textContent =
+        "This complaint does not belong to your account.";
+      return;
+    }
+
+    renderTrack(complaint);
 
   } catch (error) {
-    console.error(error);
+    console.error("Tracking error:", error);
+
     $("trackResult").textContent =
-      "Could not load complaint. Please check your internet connection.";
-  }
-});
-
-// OFFICER LOGIN
-
-$("officerLoginForm").addEventListener("submit", async e => {
-  e.preventDefault();
-
-  const email = $("loginEmail").value.trim();
-  const password = $("loginPassword").value;
-
-  $("loginMessage").textContent = "Checking login...";
-
-  try {
-    const result = await auth.signInWithEmailAndPassword(email, password);
-
-    const officerDoc = await db.collection("officers")
-      .doc(result.user.uid)
-      .get();
-
-    if (!officerDoc.exists ||
-        officerDoc.data().active !== true ||
-        officerDoc.data().role !== "demo_officer") {
-
-      await auth.signOut();
-      $("loginMessage").textContent =
-        "This account is not authorised as a demo officer.";
-      return;
-    }
-
-    $("loginMessage").textContent = "Login successful.";
-
-  } catch (error) {
-    console.error("Officer login error:", error);
-    $("loginMessage").textContent =
-      "Login failed. Check your email and password.";
-  }
-});
-
-// LOGOUT
-
-$("officerLogout").addEventListener("click", async () => {
-  try {
-    await auth.signOut();
-    $("officerMessage").textContent = "";
-  } catch (error) {
-    console.error(error);
-    alert("Logout failed. Please try again.");
-  }
-});
-
-// LOAD SHARED COMPLAINTS FOR AUTHORISED OFFICER
-
-
-async function renderOfficerList() {
-  if (!officerActive) return;
-
-  $("officerList").innerHTML = "<p>Loading complaints...</p>";
-
-  try {
-    const snapshot = await db.collection("complaintId")
-      .orderBy("createdAt", "desc")
-      .get();
-
-    const complaints = snapshot.docs.map(doc => ({
-      ...doc.data(),
-      firestoreId: doc.id
-    }));
-
-    $("officerList").innerHTML = complaints.length
-      ? complaints.map(c => `
-        <article class="complaint-card">
-          <div>
-            <strong>${escapeHtml(c.id || c.firestoreId)} • ${escapeHtml(c.category)}</strong>
-            <p>${escapeHtml(c.area || "")} —
-            ${escapeHtml((c.description || "").slice(0, 110))}</p>
-            <span class="status ${statusClass(c.status)}">
-              ${escapeHtml(c.status)}
-            </span>
-          </div>
-
-          <button class="btn btn-secondary"
-            onclick="selectOfficer('${escapeHtml(c.firestoreId)}')">
-            Review / update
-          </button>
-        </article>
-      `).join("")
-      : '<p class="muted">No complaints submitted yet.</p>';
-
-  } catch (error) {
-    console.error("Officer complaint loading error:", error);
-    $("officerList").innerHTML =
-      '<p class="form-message">Unable to load complaints. Check officer permissions.</p>';
-  }
-}
-
-
-// SELECT COMPLAINT FOR REVIEW
-
-
-window.selectOfficer = async id => {
-  try {
-    const doc = await db.collection("complaintId").doc(id).get();
-
-    if (!doc.exists) {
-      $("officerMessage").textContent = "Complaint not found.";
-      return;
-    }
-
-    const c = doc.data();
-
-    $("officerComplaintId").value = doc.id;
-    $("officerStatus").value =
-      c.status === "Submitted" ? "Under Review" : c.status;
-
-    $("department").value = c.department || "";
-    $("officerRemarks").value = c.remarks || "";
-
-    solutionPhotoData = "";
-    showPreviews("solutionPreview", []);
-
-    $("officerMessage").textContent = "";
-    location.hash = "#officer";
-
-  } catch (error) {
-    console.error("Officer selection error:", error);
-    $("officerMessage").textContent =
-      "Could not open this complaint.";
-  }
-};
-
-
-// SAVE OFFICER UPDATE TO FIRESTORE
-
-$("officerForm").addEventListener("submit", async e => {
-  e.preventDefault();
-
-  if (!officerActive) {
-    $("officerMessage").textContent = "Please log in as an officer.";
-    return;
-  }
-
-  const id = $("officerComplaintId").value.trim();
-
-  if (!id) {
-    $("officerMessage").textContent = "Select a complaint first.";
-    return;
-  }
-
-  $("officerMessage").textContent = "Saving update...";
-
-  try {
-    const ref = db.collection("complaintId").doc(id);
-    const doc = await ref.get();
-
-    if (!doc.exists) {
-      $("officerMessage").textContent =
-  "Complaint not found. ID used: " + id;
-      return;
-    }
-
-    const c = doc.data();
-
-    const newStatus = $("officerStatus").value;
-    const department = $("department").value.trim();
-    const remarks = $("officerRemarks").value.trim();
-
-    const history = Array.isArray(c.history) ? c.history : [];
-
-    history.push({
-      status: newStatus,
-      note: remarks || "Officer updated the complaint.",
-      at: new Date().toISOString()
-    });
-
-    await ref.update({
-      status: newStatus,
-      department: department,
-      remarks: remarks,
-      history: history
-    });
-
-    $("officerMessage").textContent =
-      "Update saved online successfully.";
-
-    await renderOfficerList();
-
-  } catch (error) {
-    console.error("Officer update error:", error);
-    $("officerMessage").textContent =
-      "Could not save update. Please check Firebase permissions.";
-  }
-});
-
-// CHECK LOGIN AND OFFICER ACCESS
-
-auth.onAuthStateChanged(async user => {
-  officerActive = false;
-
-  if (!user) {
-    $("officerLogin").hidden = false;
-    $("officerList").hidden = true;
-    $("officerEditor").hidden = true;
-    return;
-  }
-
-  try {
-    const doc = await db.collection("officers")
-      .doc(user.uid)
-      .get();
-
-    const data = doc.exists ? doc.data() : {};
-
-    if (data.active === true && data.role === "demo_officer") {
-      officerActive = true;
-
-      $("officerLogin").hidden = true;
-      $("officerList").hidden = false;
-      $("officerEditor").hidden = false;
-
-      await renderOfficerList();
-
-    } else {
-      await auth.signOut();
-      $("officerLogin").hidden = false;
-      $("officerList").hidden = true;
-      $("officerEditor").hidden = true;
-    }
-
-  } catch (error) {
-    console.error("Officer verification error:", error);
-    $("officerLogin").hidden = false;
-    $("officerList").hidden = true;
-    $("officerEditor").hidden = true;
-    $("loginMessage").textContent =
-      "Could not verify officer access.";
+      "Could not load complaint. Please check your login and Firebase permissions.";
   }
 });
 
@@ -647,7 +458,7 @@ $("makeQr").addEventListener("click", () => {
         <b>QR destination:</b><br>
         ${escapeHtml(link)}
         <br>
-        <small>Scan with a phone camera to open the prefilled complaint form.</small>
+        <small>Scan with a phone camera to open the complaint form.</small>
       </p>
     `;
 
