@@ -584,47 +584,6 @@ async function openComplaintFromQR() {
   }
 }
 
-// PERSONAL INDIVIDUAL COMPLAINT QR GENERATOR
-
-const qrSection = $("qr");
-
-if (qrSection && !$("personalQrBox")) {
-  const box = document.createElement("div");
-
-  box.id = "personalQrBox";
-
-  box.style.cssText =
-    "background:#eaf7ef;padding:15px;border-radius:10px;margin:15px 0;";
-
-  box.innerHTML = `
-    <h3>Generate QR for My Complaint</h3>
-
-    <p>Enter your existing Complaint ID.</p>
-
-    <input
-      id="qrComplaintId"
-      type="text"
-      placeholder="Example: GC-2026-XXXXXXXX"
-      style="width:100%;padding:12px;box-sizing:border-box;"
-    >
-
-    <button
-      id="makeComplaintQr"
-      type="button"
-      style="margin-top:10px;"
-    >
-      Generate My QR Code
-    </button>
-
-    <div
-      id="complaintQrOutput"
-      style="text-align:center;margin-top:15px;"
-    ></div>
-  `;
-
-  qrSection.prepend(box);
-}
-
 // GENERATE QR AFTER ENTERING COMPLAINT ID
 
 if ($("makeComplaintQr")) {
