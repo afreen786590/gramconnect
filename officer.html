@@ -4,15 +4,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#147a48">
   <title>GramConnect - Officer Dashboard</title>
 
   <style>
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       font-family: Arial, sans-serif;
       background: #f1f7f4;
       margin: 0;
-      padding: 20px;
+      padding: 15px;
+      color: #222;
     }
+
     header {
       background: #147a48;
       color: white;
@@ -20,75 +27,136 @@
       border-radius: 10px;
       text-align: center;
     }
+
+    header a {
+      color: white;
+      text-decoration: underline;
+    }
+
     .card {
       background: white;
-      max-width: 750px;
+      max-width: 800px;
       margin: 20px auto;
       padding: 20px;
       border-radius: 12px;
       box-shadow: 0 2px 10px #0001;
     }
+
     input, select, textarea, button {
-      box-sizing: border-box;
       width: 100%;
       padding: 12px;
       margin: 7px 0;
       font-size: 15px;
       border-radius: 6px;
     }
+
     input, select, textarea {
       border: 1px solid #bbb;
     }
+
     button {
       background: #147a48;
       color: white;
       border: 0;
       cursor: pointer;
     }
+
+    button:hover {
+      background: #105e37;
+    }
+
     .complaint {
       border: 1px solid #ddd;
-      padding: 14px;
-      margin: 12px 0;
+      padding: 15px;
+      margin: 14px 0;
       border-radius: 8px;
+      overflow-wrap: anywhere;
     }
+
+    .complaint h4 {
+      color: #147a48;
+      margin-top: 0;
+    }
+
     .hidden {
       display: none;
     }
+
     #message {
       text-align: center;
       color: #147a48;
       overflow-wrap: anywhere;
+      font-weight: bold;
     }
-    a {
-      color: white;
+
+    .details {
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+
+    .history {
+      background: #f1f7f4;
+      padding: 10px;
+      border-radius: 6px;
+      margin: 8px 0;
+    }
+
+    .logout {
+      background: #b3261e;
+    }
+
+    .logout:hover {
+      background: #8d1d17;
+    }
+
+    label {
+      display: block;
+      margin-top: 12px;
+      font-weight: bold;
     }
   </style>
 </head>
 
 <body>
+
   <header>
     <h2>GramConnect</h2>
     <p>Officer Dashboard</p>
-    <a href="index.html">Citizen Portal</a>
+    <a href="index.html">Citizen Registration</a>
   </header>
 
   <div class="card" id="loginSection">
     <h3>Officer Login</h3>
-    <input id="email" type="email" placeholder="Officer email">
-    <input id="password" type="password" placeholder="Password">
+
+    <input id="email" type="email"
+      placeholder="Officer email">
+
+    <input id="password" type="password"
+      placeholder="Password">
+
     <button id="loginBtn">Login</button>
   </div>
 
   <div class="card hidden" id="dashboard">
-    <h3>Complaints</h3>
+
+    <h3>Officer Dashboard</h3>
+
+    <p>Manage and update citizen complaints.</p>
+
     <button id="refreshBtn">Refresh Complaints</button>
+
     <div id="complaintList"></div>
 
     <div id="editor" class="hidden">
+
+      <hr>
+
       <h3>Update Selected Complaint</h3>
+
       <p id="selectedId"></p>
 
       <label>Status</label>
+
       <select id="status">
         <option>Submitted</option>
         <option>Under Review</option>
@@ -98,16 +166,28 @@
       </select>
 
       <label>Department</label>
-      <input id="department" placeholder="Department">
 
-      <label>Officer remarks</label>
+      <input id="department"
+        placeholder="Enter department">
+
+      <label>Officer Remarks</label>
+
       <textarea id="remarks" rows="4"
         placeholder="Enter remarks or action taken"></textarea>
 
       <button id="saveBtn">Save Update</button>
+
+      <button id="cancelBtn"
+        style="background:#666;">
+        Cancel
+      </button>
+
     </div>
 
-    <button id="logoutBtn">Logout</button>
+    <button id="logoutBtn" class="logout">
+      Logout
+    </button>
+
   </div>
 
   <p id="message"></p>
@@ -131,8 +211,9 @@
     const auth = firebase.auth();
     const db = firebase.firestore();
 
-    let selectedComplaintId = null;
     let officerActive = false;
+    let selectedComplaintId = null;
+    let selectedComplaintData = null;
 
     const message = document.getElementById("message");
     const loginSection = document.getElementById("loginSection");
@@ -143,9 +224,17 @@
       message.textContent = text;
     }
 
+    function safeText(value) {
+      return value === undefined || value === null
+        ? "Not provided"
+        : String(value);
+    }
+
     async function checkOfficer(user) {
-      const officerDoc = await db.collection("officers")
-        .doc(user.uid).get();
+      const officerDoc = await db
+        .collection("officers")
+        .doc(user.uid)
+        .get();
 
       return officerDoc.exists &&
         officerDoc.data().active === true &&
@@ -153,10 +242,13 @@
     }
 
     auth.onAuthStateChanged(async (user) => {
+
+      officerActive = false;
+
       if (!user) {
-        officerActive = false;
         loginSection.classList.remove("hidden");
         dashboard.classList.add("hidden");
+        editor.classList.add("hidden");
         return;
       }
 
@@ -170,9 +262,12 @@
         }
 
         officerActive = true;
+
         loginSection.classList.add("hidden");
         dashboard.classList.remove("hidden");
+
         showMessage("Officer login successful.");
+
         await loadComplaints();
 
       } catch (error) {
@@ -181,6 +276,7 @@
     });
 
     document.getElementById("loginBtn").onclick = async () => {
+
       const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
 
@@ -191,65 +287,98 @@
 
       try {
         showMessage("Logging in...");
+
         await auth.signInWithEmailAndPassword(email, password);
+
       } catch (error) {
         showMessage("Login failed: " + error.message);
       }
     };
 
     async function loadComplaints() {
+
       if (!officerActive) return;
 
       const list = document.getElementById("complaintList");
+
       list.textContent = "Loading complaints...";
+
       editor.classList.add("hidden");
 
+      selectedComplaintId = null;
+      selectedComplaintData = null;
+
       try {
-        const snapshot = await db.collection("complaintId")
-          .orderBy("createdAt", "desc").get();
+
+        const snapshot = await db
+          .collection("complaintId")
+          .orderBy("createdAt", "desc")
+          .get();
 
         list.replaceChildren();
 
         if (snapshot.empty) {
           list.textContent = "No complaints found.";
+          showMessage("No complaints available.");
           return;
         }
 
         snapshot.forEach((doc) => {
+
           const data = doc.data();
 
           const card = document.createElement("div");
           card.className = "complaint";
 
-          const heading = document.createElement("strong");
+          const heading = document.createElement("h4");
           heading.textContent = "Complaint ID: " + doc.id;
 
           const details = document.createElement("p");
+          details.className = "details";
+
           details.textContent =
-            "Name: " + (data.name || "Not provided") +
-            " | Category: " + (data.category || "Not provided") +
-            " | Area: " + (data.area || "Not provided");
+            "Citizen: " + safeText(data.citizenName) +
+            "\nPhone: " + safeText(data.citizenPhone) +
+            "\nCategory: " + safeText(data.category) +
+            "\nGroup: " + safeText(data.group) +
+            "\nArea: " + safeText(data.area);
 
           const statusText = document.createElement("p");
-          statusText.textContent = "Status: " + (data.status || "Submitted");
+          statusText.textContent =
+            "Status: " + safeText(data.status || "Submitted");
 
           const selectButton = document.createElement("button");
           selectButton.textContent = "View / Update";
-          selectButton.onclick = () => selectComplaint(doc.id, data);
 
-          card.append(heading, details, statusText, selectButton);
+          selectButton.onclick = () => {
+            selectComplaint(doc.id, data);
+          };
+
+          card.append(
+            heading,
+            details,
+            statusText,
+            selectButton
+          );
+
           list.appendChild(card);
+
         });
 
-        showMessage("Complaints loaded.");
+        showMessage("Complaints loaded successfully.");
+
       } catch (error) {
+
         list.textContent = "Could not load complaints.";
+
         showMessage("Error: " + error.message);
       }
     }
 
     function selectComplaint(id, data) {
+
       selectedComplaintId = id;
+      selectedComplaintData = data;
 
       document.getElementById("selectedId").textContent =
         "Complaint ID: " + id;
@@ -264,42 +393,110 @@
         data.remarks || "";
 
       editor.classList.remove("hidden");
+
       showMessage("Complaint selected.");
+
+      editor.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
+
     }
 
     document.getElementById("saveBtn").onclick = async () => {
-      if (!officerActive || !selectedComplaintId) return;
+
+      if (!officerActive || !selectedComplaintId) {
+        showMessage("Select a complaint first.");
+        return;
+      }
 
       const status = document.getElementById("status").value;
-      const department = document.getElementById("department").value.trim();
-      const remarks = document.getElementById("remarks").value.trim();
+
+      const department =
+        document.getElementById("department").value.trim();
+
+      const remarks =
+        document.getElementById("remarks").value.trim();
 
       try {
+
         showMessage("Saving update...");
 
-        await db.collection("complaintId")
-          .doc(selectedComplaintId)
-          .update({
-            status: status,
-            department: department,
-            remarks: remarks,
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-          });
+        const complaintRef = db
+          .collection("complaintId")
+          .doc(selectedComplaintId);
+
+        const currentDoc = await complaintRef.get();
+
+        if (!currentDoc.exists) {
+          showMessage("Complaint not found.");
+          return;
+        }
+
+        const currentData = currentDoc.data();
+
+        const history = Array.isArray(currentData.history)
+          ? currentData.history
+          : [];
+
+        const historyEntry = {
+          status: status,
+          remarks: remarks,
+          department: department,
+          updatedAt: new Date().toISOString()
+        };
+
+        await complaintRef.update({
+
+          status: status,
+
+          department: department,
+
+          remarks: remarks,
+
+          history: firebase.firestore.FieldValue.arrayUnion(
+            historyEntry
+          ),
+
+          updatedAt:
+            firebase.firestore.FieldValue.serverTimestamp()
+
+        });
 
         showMessage("Complaint updated successfully.");
+
         await loadComplaints();
 
       } catch (error) {
+
         showMessage("Update failed: " + error.message);
       }
+    };
+
+    document.getElementById("cancelBtn").onclick = () => {
+
+      editor.classList.add("hidden");
+
+      selectedComplaintId = null;
+      selectedComplaintData = null;
+
+      showMessage("Update cancelled.");
     };
 
     document.getElementById("refreshBtn").onclick = loadComplaints;
 
     document.getElementById("logoutBtn").onclick = async () => {
-      await auth.signOut();
-      showMessage("Logged out.");
+
+      try {
+        await auth.signOut();
+        officerActive = false;
+        showMessage("Logged out successfully.");
+      } catch (error) {
+        showMessage("Logout failed: " + error.message);
+      }
     };
+
   </script>
+
 </body>
 </html>
