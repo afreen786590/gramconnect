@@ -349,57 +349,51 @@
     </div>
   </section>
 
-  <section id="qr" class="panel">
+  
+<section id="qr" class="panel">
 
-    <div class="section-heading">
-      <div>
-        <p class="eyebrow">QUICK ACCESS</p>
-        <h2>QR complaint access</h2>
-      </div>
-      <span class="step-pill">04 / QR ACCESS</span>
+  <div class="section-heading">
+    <div>
+      <p class="eyebrow">PERSONAL COMPLAINT QR</p>
+      <h2>Generate your complaint QR code</h2>
     </div>
+    <span class="step-pill">04 / QR ACCESS</span>
+  </div>
 
-    <p>
-      Create a QR code that opens the complaint portal with a
-      selected group, category and area.
-    </p>
+  <p>
+    Enter your Complaint ID to generate a unique QR code
+    for tracking your complaint.
+  </p>
 
+  <div id="personalQrBox">
     <label>
-      <span>Public website URL</span>
-      <input id="siteUrl" type="url"
-             placeholder="https://your-website.com" required>
+      <span>Enter your Complaint ID</span>
+      <input
+        id="qrComplaintId"
+        type="text"
+        placeholder="Example: GC-2026-123456"
+        autocomplete="off"
+        required
+      >
     </label>
 
-    <label>
-      <span>Issue group</span>
-      <select id="qrGroup">
-        <option value="">Select issue group</option>
-        <option value="Village">Village infrastructure</option>
-        <option value="School">School-related</option>
-        <option value="Community">Public / community services</option>
-        <option value="Other">Other</option>
-      </select>
-    </label>
-
-    <label>
-      <span>Issue category</span>
-      <select id="qrCategory">
-        <option value="">Select group first</option>
-      </select>
-    </label>
-
-    <label>
-      <span>Village / Area</span>
-      <input id="qrArea" type="text"
-             placeholder="Enter village or area">
-    </label>
-
-    <button id="makeQr" class="btn btn-primary" type="button">
-      Generate QR code
+    <button
+      id="makeComplaintQr"
+      class="btn btn-primary"
+      type="button"
+    >
+      Generate My QR Code
     </button>
 
-    <div id="qrOutput" class="qr-output" aria-live="polite"></div>
-  </section>
+    <div
+      id="complaintQrOutput"
+      class="qr-output"
+      aria-live="polite"
+    ></div>
+  </div>
+
+</section>
+
 
   <section id="about" class="panel about-panel">
     <p class="eyebrow">ABOUT GRAMCONNECT</p>
