@@ -1,0 +1,253 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GramConnect - Citizen Registration</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f1f7f4;
+      margin: 0;
+      padding: 25px 15px;
+    }
+    .card {
+      max-width: 420px;
+      margin: 35px auto;
+      padding: 25px;
+      background: white;
+      border-radius: 14px;
+      box-shadow: 0 3px 15px #0001;
+    }
+    h2 {
+      color: #147a48;
+      text-align: center;
+    }
+    p {
+      text-align: center;
+      color: #555;
+    }
+    input, button {
+      box-sizing: border-box;
+      width: 100%;
+      padding: 13px;
+      margin: 9px 0;
+      border-radius: 7px;
+      font-size: 16px;
+    }
+    input {
+      border: 1px solid #bbb;
+    }
+    button {
+      border: none;
+      background: #16834d;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.6;
+    }
+    #message {
+      color: #147a48;
+      text-align: center;
+      overflow-wrap: anywhere;
+    }
+    .hidden {
+      display: none;
+    }
+    .back {
+      display: block;
+      text-align: center;
+      color: #147a48;
+      margin-top: 15px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="card">
+    <h2>GramConnect</h2>
+    <p>Citizen Registration</p>
+
+    <div id="registration">
+      <input id="citizenName" type="text"
+        placeholder="Enter your full name">
+
+      <input id="citizenPhone" type="tel"
+        placeholder="10-digit mobile number"
+        maxlength="10">
+
+      <button id="sendOtp">Send OTP</button>
+
+      <div id="recaptcha-container"></div>
+
+      <div id="otpSection" class="hidden">
+        <input id="otpCode" type="text"
+          placeholder="Enter OTP" maxlength="6">
+        <button id="verifyOtp">Verify OTP</button>
+      </div>
+    </div>
+
+    <div id="loggedIn" class="hidden">
+      <h3 id="welcome"></h3>
+      <p>You are registered on this device.</p>
+      <button id="logout">Logout</button>
+    </div>
+
+    <p id="message"></p>
+    <a class="back" href="index.html">Back to GramConnect</a>
+  </div>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyDBkLFAmimFmZatRnT_jNyFCDWYBQKkGj0",
+      authDomain: "gramconnect-cbc6b.firebaseapp.com",
+      projectId: "gramconnect-cbc6b",
+      storageBucket: "gramconnect-cbc6b.firebasestorage.app",
+      messagingSenderId: "886178565666",
+      appId: "1:886178565666:web:a4f645fb58f56c7d02447b"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    let confirmationResult;
+    let recaptchaVerifier;
+
+    const message = document.getElementById("message");
+    const registration = document.getElementById("registration");
+    const loggedIn = document.getElementById("loggedIn");
+
+    auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+
+    function showMessage(text) {
+      message.textContent = text;
+    }
+
+    function setupRecaptcha() {
+      if (recaptchaVerifier) return;
+
+      recaptchaVerifier = new firebase.auth.RecaptchaVerifier(
+        "recaptcha-container",
+        { size: "normal" }
+      );
+
+      recaptchaVerifier.render();
+    }
+
+    auth.onAuthStateChanged(async (user) => {
+      if (!user) {
+        registration.classList.remove("hidden");
+        loggedIn.classList.add("hidden");
+        return;
+      }
+
+      try {
+        const profile = await db.collection("citizens")
+          .doc(user.uid).get();
+
+        if (profile.exists) {
+          registration.classList.add("hidden");
+          loggedIn.classList.remove("hidden");
+          document.getElementById("welcome").textContent =
+            "Welcome, " + profile.data().name + "!";
+        } else {
+          registration.classList.remove("hidden");
+          loggedIn.classList.add("hidden");
+          showMessage("Please enter your name to complete registration.");
+          document.getElementById("citizenPhone").value =
+            user.phoneNumber.replace("+91", "");
+        }
+      } catch (error) {
+        showMessage("Could not load your profile: " + error.message);
+      }
+    });
+
+    document.getElementById("sendOtp").addEventListener("click", async () => {
+      const name = document.getElementById("citizenName").value.trim();
+      const phone = document.getElementById("citizenPhone").value.trim();
+
+      if (!name) {
+        showMessage("Please enter your full name.");
+        return;
+      }
+
+      if (!/^[6-9][0-9]{9}$/.test(phone)) {
+        showMessage("Enter a valid 10-digit Indian mobile number.");
+        return;
+      }
+
+      try {
+        showMessage("Preparing OTP verification...");
+        setupRecaptcha();
+
+        const appVerifier = recaptchaVerifier;
+        confirmationResult = await auth.signInWithPhoneNumber(
+          "+91" + phone,
+          appVerifier
+        );
+
+        document.getElementById("otpSection").classList.remove("hidden");
+        showMessage("OTP sent. Please check your phone.");
+      } catch (error) {
+        showMessage("OTP error: " + error.message);
+
+        if (recaptchaVerifier) {
+          recaptchaVerifier.clear();
+          recaptchaVerifier = null;
+        }
+      }
+    });
+
+    document.getElementById("verifyOtp").addEventListener("click", async () => {
+      const code = document.getElementById("otpCode").value.trim();
+      const name = document.getElementById("citizenName").value.trim();
+
+      if (!confirmationResult) {
+        showMessage("Please request an OTP first.");
+        return;
+      }
+
+      if (!/^[0-9]{6}$/.test(code)) {
+        showMessage("Enter the 6-digit OTP.");
+        return;
+      }
+
+      try {
+        showMessage("Verifying OTP...");
+        const result = await confirmationResult.confirm(code);
+        const user = result.user;
+
+        await db.collection("citizens").doc(user.uid).set({
+          uid: user.uid,
+          name: name,
+          phone: user.phoneNumber,
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        }, { merge: true });
+
+        showMessage("Registration successful!");
+      } catch (error) {
+        showMessage("Verification error: " + error.message);
+      }
+    });
+
+    document.getElementById("logout").addEventListener("click", async () => {
+      try {
+        await auth.signOut();
+        showMessage("You have logged out.");
+      } catch (error) {
+        showMessage(error.message);
+      }
+    });
+  </script>
+</body>
+</html>
