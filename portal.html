@@ -448,6 +448,7 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
 const auth = firebase.auth();
 
+
 // PRESERVE COMPLAINT ID WHEN QR IS SCANNED
 const qrTrackId = new URLSearchParams(location.search).get("track");
 
@@ -457,46 +458,54 @@ if (qrTrackId) {
 
 let portalScriptLoaded = false;
 
-auth.onAuthStateChanged(async (user) => {
-  const accessMessage = document.getElementById("accessMessage");
+function loadPortalScript() {
+  if (portalScriptLoaded) return;
 
-  if (!user || !user.isAnonymous) {
-    window.location.replace("index.html");
-    return;
-  }
+  portalScriptLoaded = true;
 
-  try {
-    const profile = await db.collection("citizens")
-      .doc(user.uid).get();
+  document.body.classList.add("authorized");
+  document.getElementById("accessGate").style.display = "none";
 
-    if (!profile.exists) {
+  const script = document.createElement("script");
+  script.src = "script.js";
+
+  script.onerror = () => {
+    portalScriptLoaded = false;
+    document.getElementById("accessGate").style.display = "block";
+    document.getElementById("accessMessage").textContent =
+      "Could not load the portal. Please refresh.";
+  };
+
+  document.body.appendChild(script);
+}
+
+if (qrTrackId) {
+  loadPortalScript();
+} else {
+  auth.onAuthStateChanged(async (user) => {
+    if (!user || !user.isAnonymous) {
       window.location.replace("index.html");
       return;
     }
 
-    if (portalScriptLoaded) return;
-    portalScriptLoaded = true;
+    try {
+      const profile = await db.collection("citizens")
+        .doc(user.uid).get();
 
-    document.body.classList.add("authorized");
-    document.getElementById("accessGate").style.display = "none";
+      if (!profile.exists) {
+        window.location.replace("index.html");
+        return;
+      }
 
-    const script = document.createElement("script");
-    script.src = "script.js";
+      loadPortalScript();
 
-    script.onerror = () => {
-      portalScriptLoaded = false;
-      accessMessage.textContent =
-        "Could not load the portal. Please refresh the page.";
-      document.getElementById("accessGate").style.display = "block";
-    };
+    } catch (error) {
+      document.getElementById("accessMessage").textContent =
+        "Could not verify registration. Please refresh.";
+    }
+  });
+}
 
-    document.body.appendChild(script);
-
-  } catch (error) {
-    accessMessage.textContent =
-      "Could not verify registration. Please check your internet and refresh.";
-  }
-});
 </script>
 
 </body>
