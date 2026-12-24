@@ -480,7 +480,8 @@ function renderTrack(c) {
   `;
 }
 
-// TRACK ONLY OWN COMPLAINTS
+
+// TRACK COMPLAINT USING COMPLAINT ID
 
 if ($("trackForm")) {
   $("trackForm").addEventListener("submit", async e => {
@@ -490,43 +491,36 @@ if ($("trackForm")) {
 
     if (!id) return;
 
-    $("trackResult").textContent = "Checking your complaint...";
+    $("trackResult").textContent = "Searching for your complaint...";
 
     try {
-      const user = await getCurrentUser();
-
-      if (!user || user.isAnonymous !== true) {
-        $("trackResult").textContent =
-          "Please log in through Citizen Login to track your complaint.";
-        return;
-      }
-
       const doc = await db.collection("complaintId").doc(id).get();
 
       if (!doc.exists) {
         $("trackResult").textContent =
-          "No complaint found. Check the ID and try again.";
+          "No complaint found. Please check your Complaint ID.";
         return;
       }
 
       const complaint = doc.data();
 
-      if (complaint.ownerUid !== user.uid) {
-        $("trackResult").textContent =
-          "This complaint does not belong to your account.";
+      if (complaint.id !== id) {
+        $("trackResult").textContent = "Invalid Complaint ID.";
         return;
       }
 
+      // Display complete complaint information
       renderTrack(complaint);
 
     } catch (error) {
       console.error("Tracking error:", error);
 
       $("trackResult").textContent =
-        "Could not load complaint. Please check your login and Firebase permissions.";
+        "Could not load complaint. Please try again.";
     }
   });
 }
+
 
 
 // AUTOMATIC PUBLIC TRACKING WHEN INDIVIDUAL QR IS SCANNED
