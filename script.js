@@ -25,6 +25,9 @@ let audioData = "";
 let mediaRecorder = null;
 let audioChunks = [];
 let currentLang = "en";
+let problemMap = null;
+let problemMarker = null;
+let problemLocation = null;
 
 // HTML SAFETY
 
@@ -47,6 +50,53 @@ function makeId() {
 
 function statusClass(s = "") {
   return String(s).replace(/\s+/g, "-");
+}
+// PROBLEM LOCATION MAP
+
+function initializeProblemMap() {
+  if (!$("problemMap") || problemMap) return;
+
+  problemMap = L.map("problemMap").setView(
+    [20.5937, 78.9629],
+    5
+  );
+
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(problemMap);
+
+  problemMap.on("click", function(event) {
+    const lat = event.latlng.lat;
+    const lng = event.latlng.lng;
+
+    problemLocation = {
+      latitude: lat,
+      longitude: lng
+    };
+
+    if (problemMarker) {
+      problemMarker.setLatLng(event.latlng);
+    } else {
+      problemMarker = L.marker(event.latlng).addTo(problemMap);
+    }
+
+    $("problemLocationStatus").textContent =
+      "Problem location selected successfully.";
+  });
+
+  $("clearProblemLocation").addEventListener("click", function() {
+    if (problemMarker) {
+      problemMap.removeLayer(problemMarker);
+      problemMarker = null;
+    }
+
+    problemLocation = null;
+
+    if ($("problemLocationStatus")) {
+  $("problemLocationStatus").textContent =
+    "Please select the problem location.";
+    }
+  });
 }
 
 // INDIVIDUAL QR CODE FOR EACH COMPLAINT
@@ -131,8 +181,8 @@ function readImage(file) {
       return reject(Error("Choose an image file."));
     }
 
-    if (file.size > 1024 * 1024) {
-      return reject(Error("Each image must be under 1 MB."));
+    if (file.size > 5 * 1024 * 1024) {
+  return reject(Error("Each image must be under 5 MB."));
     }
 
     const reader = new FileReader();
@@ -291,6 +341,24 @@ if ($("deleteAudio")) {
 if ($("complaintForm")) {
   $("complaintForm").addEventListener("submit", async e => {
     e.preventDefault();
+    if (!problemLocation) {
+  alert("Please select the actual problem location on the map.");
+  return;
+}
+
+const description = $("description").value.trim();
+
+if (description.length < 30) {
+  alert("Please explain your community problem clearly in at least 30 characters.");
+  $("description").focus();
+  return;
+}
+
+if (!confirm(
+  "Submitting false or misleading complaints may result in rejection and further action under applicable rules. Please confirm that your complaint is genuine."
+)) {
+  return;
+}
 
     if (mediaRecorder?.state === "recording") {
       alert("Stop the voice recording before submitting.");
@@ -330,8 +398,9 @@ if ($("complaintForm")) {
         group: $("issueGroup").value,
         category: $("category").value,
         area: $("area").value.trim(),
-        place: $("place").value.trim(),
-        description: $("description").value.trim(),
+place: $("place").value.trim(),
+description: description,
+problemLocation: problemLocation,
 
         photos: [],
         audio: "",
@@ -396,6 +465,15 @@ if ($("complaintForm")) {
       if ($("trackId")) $("trackId").value = item.id;
 
       $("complaintForm").reset();
+      problemLocation = null;
+
+if (problemMarker && problemMap) {
+  problemMap.removeLayer(problemMarker);
+  problemMarker = null;
+}
+
+$("problemLocationStatus").textContent =
+  "Please select the problem location.";
 
       photoData = [];
       audioData = "";
@@ -662,6 +740,8 @@ if ($("languageBtn")) {
 }
 
 // INITIALIZE WEBSITE
+
+initializeProblemMap();
 
 fillCategories("", "category");
 
