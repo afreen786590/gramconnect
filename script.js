@@ -52,52 +52,78 @@ function statusClass(s = "") {
   return String(s).replace(/\s+/g, "-");
 }
 // PROBLEM LOCATION MAP
-
 function initializeProblemMap() {
-  if (!$("problemMap") || problemMap) return;
+  const mapElement = $("problemMap");
+  const status = $("problemLocationStatus");
 
-  problemMap = L.map("problemMap").setView(
-    [20.5937, 78.9629],
-    5
-  );
+  if (!mapElement || problemMap) return;
 
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: "&copy; OpenStreetMap contributors"
-  }).addTo(problemMap);
+  if (typeof L === "undefined") {
+    status.textContent =
+      "Error: Map library did not load. Please refresh.";
+    console.error("Leaflet library (L) is not loaded.");
+    return;
+  }
 
-  problemMap.on("click", function(event) {
-    const lat = event.latlng.lat;
-    const lng = event.latlng.lng;
+  try {
+    problemMap = L.map("problemMap").setView(
+      [20.5937, 78.9629],
+      5
+    );
 
-    problemLocation = {
-      latitude: lat,
-      longitude: lng
-    };
+    L.tileLayer(
+      "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+      {
+        attribution: "&copy; OpenStreetMap contributors"
+      }
+    ).addTo(problemMap);
 
-    if (problemMarker) {
-      problemMarker.setLatLng(event.latlng);
-    } else {
-      problemMarker = L.marker(event.latlng).addTo(problemMap);
-    }
+    problemMap.on("click", function(event) {
+      const lat = event.latlng.lat;
+      const lng = event.latlng.lng;
 
-    $("problemLocationStatus").textContent =
-      "Problem location selected successfully.";
-  });
+      problemLocation = {
+        latitude: lat,
+        longitude: lng
+      };
 
-  $("clearProblemLocation").addEventListener("click", function() {
-    if (problemMarker) {
-      problemMap.removeLayer(problemMarker);
-      problemMarker = null;
-    }
+      if (problemMarker) {
+        problemMarker.setLatLng(event.latlng);
+      } else {
+        problemMarker = L.marker(event.latlng)
+          .addTo(problemMap);
+      }
 
-    problemLocation = null;
+      status.textContent =
+        "Problem location selected successfully.";
+    });
 
-    if ($("problemLocationStatus")) {
-  $("problemLocationStatus").textContent =
-    "Please select the problem location.";
-    }
-  });
+    $("clearProblemLocation").addEventListener(
+      "click",
+      function() {
+        if (problemMarker) {
+          problemMap.removeLayer(problemMarker);
+          problemMarker = null;
+        }
+
+        problemLocation = null;
+        status.textContent =
+          "Please select the problem location.";
+      }
+    );
+
+    setTimeout(function() {
+      problemMap.invalidateSize();
+    }, 500);
+
+  } catch (error) {
+    console.error("Map initialization error:", error);
+
+    status.textContent =
+      "Map error: " + error.message;
+  }
 }
+
 
 // INDIVIDUAL QR CODE FOR EACH COMPLAINT
 
