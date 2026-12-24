@@ -467,7 +467,7 @@ function loadPortalScript() {
   document.getElementById("accessGate").style.display = "none";
 
   const script = document.createElement("script");
-  script.src = "script.js";
+  script.src = "script.js?v=2";
 
   script.onerror = () => {
     portalScriptLoaded = false;
