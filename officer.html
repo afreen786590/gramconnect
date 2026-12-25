@@ -722,32 +722,33 @@ list.appendChild(card);
 
     solutionImage.addEventListener("change", function () {
 
-      const file = this.files[0];
+  const file = this.files[0];
 
-      if (!file) return;
+  if (!file) return;
 
-      if (!file.type.startsWith("image/")) {
-        showMessage("Please select an image.");
-        clearSolutionImage();
-        return;
-      }
+  if (!file.type.startsWith("image/")) {
+    showMessage("Please select an image.");
+    this.value = "";
+    return;
+  }
 
-      if (file.size > 2 * 1024 * 1024) {
-        showMessage("Image must be smaller than 2 MB.");
-        clearSolutionImage();
-        return;
-      }
+  if (file.size > 2 * 1024 * 1024) {
+    showMessage("Image must be smaller than 2 MB.");
+    this.value = "";
+    return;
+  }
 
-      clearSolutionImage();
+  if (solutionImageURL) {
+    URL.revokeObjectURL(solutionImageURL);
+  }
 
-      solutionImageURL = URL.createObjectURL(file);
+  solutionImageURL = URL.createObjectURL(file);
+  solutionPreview.src = solutionImageURL;
 
-      solutionPreview.src = solutionImageURL;
+  solutionPreviewBox.classList.remove("hidden");
 
-      solutionPreviewBox.classList.remove("hidden");
-
-      showMessage("Solved image selected successfully.");
-    });
+  showMessage("Solved image selected successfully.");
+});
 
     document.getElementById("removeSolutionImage").onclick = () => {
 
