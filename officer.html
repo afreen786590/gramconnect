@@ -317,31 +317,66 @@ async function uploadSolutionToCloudinary(file) {
       solutionPreviewBox.classList.add("hidden");
     }
 
-    async function checkOfficer(user) {
-  const officerDoc = await db
-    .collection("officers")
-    .doc(user.uid)
-    .get();
+    
 
-  if (!officerDoc.exists) {
-    showMessage("Officer document not found.");
-    return false;
-  }
+async function checkOfficer(user) {
+  try {
+    console.log("Officer UID:", user.uid);
 
-  const data = officerDoc.data();
+    const officerDoc = await db
+      .collection("officers")
+      .doc(user.uid)
+      .get();
 
-  if (data.active !== true) {
-    showMessage("Active field is not Boolean true.");
-    return false;
-  }
+    console.log("Document exists:", officerDoc.exists);
 
-  if (data.role !== "demo_officer") {
-    showMessage("Role value does not match demo_officer.");
-    return false;
-  }
-
-  return true;
+    if (!officerDoc.exists) {
+      showMessage("Officer document not found. Check Firebase project and UID.");
+      return false;
     }
+
+    const data = officerDoc.data();
+
+    console.log("Officer data:", data);
+
+    if (data.active !== true) {
+      showMessage("Officer active field is incorrect.");
+      return false;
+    }
+
+    if (data.role !== "demo_officer") {
+      showMessage("Officer role is incorrect.");
+      return false;
+    }
+
+    return true;
+
+  } catch (error) {
+    console.error("Officer check error:", error);
+    showMessage("Officer check failed: " + error.message);
+    return false;
+  }
+}
+    
+document.getElementById("loginBtn").onclick = async () => {
+  const email = document.getElementById("email").value.trim();
+  const password = document.getElementById("password").value;
+
+  if (!email || !password) {
+    showMessage("Enter email and password.");
+    return;
+  }
+
+  try {
+    showMessage("Logging in...");
+    await auth.signInWithEmailAndPassword(email, password);
+  } catch (error) {
+    showMessage("Login failed: " + error.message);
+  }
+};
+
+
+    
 
     auth.onAuthStateChanged(async (user) => {
 
