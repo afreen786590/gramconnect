@@ -293,8 +293,12 @@ async function uploadSolutionToCloudinary(file) {
 
   if (!response.ok) {
     throw new Error(
-      result.error?.message || "Solution photo upload failed."
+      result.error?.message || "Cloudinary upload failed"
     );
+  }
+
+  if (!result.secure_url) {
+    throw new Error("Cloudinary did not return an image URL.");
   }
 
   return result.secure_url;
