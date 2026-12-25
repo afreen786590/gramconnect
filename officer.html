@@ -318,14 +318,29 @@ async function uploadSolutionToCloudinary(file) {
     }
 
     async function checkOfficer(user) {
-      const officerDoc = await db
-        .collection("officers")
-        .doc(user.uid)
-        .get();
+  const officerDoc = await db
+    .collection("officers")
+    .doc(user.uid)
+    .get();
 
-      return officerDoc.exists &&
-        officerDoc.data().active === true &&
-        officerDoc.data().role === "demo_officer";
+  if (!officerDoc.exists) {
+    showMessage("Officer document not found.");
+    return false;
+  }
+
+  const data = officerDoc.data();
+
+  if (data.active !== true) {
+    showMessage("Active field is not Boolean true.");
+    return false;
+  }
+
+  if (data.role !== "demo_officer") {
+    showMessage("Role value does not match demo_officer.");
+    return false;
+  }
+
+  return true;
     }
 
     auth.onAuthStateChanged(async (user) => {
@@ -343,7 +358,7 @@ async function uploadSolutionToCloudinary(file) {
         const allowed = await checkOfficer(user);
 
         if (!allowed) {
-          showMessage("This account is not authorised as an officer.");
+          // Diagnostic message is already displayed.
           await auth.signOut();
           return;
         }
@@ -700,75 +715,6 @@ list.appendChild(card);
       clearSolutionImage();
 
       showMessage("Selected image removed.");
-    };
-
-    document.getElementById("saveBtn").onclick = async () => {
-
-      if (!officerActive || !selectedComplaintId) {
-        showMessage("Select a complaint first.");
-        return;
-      }
-
-      const status = document.getElementById("status").value;
-
-      const department =
-        document.getElementById("department").value.trim();
-
-      const remarks =
-        document.getElementById("remarks").value.trim();
-
-      try {
-
-        showMessage("Saving update...");
-
-        const complaintRef = db
-          .collection("complaintId")
-          .doc(selectedComplaintId);
-
-        const currentDoc = await complaintRef.get();
-
-        if (!currentDoc.exists) {
-          showMessage("Complaint not found.");
-          return;
-        }
-
-        const currentData = currentDoc.data();
-
-        const history = Array.isArray(currentData.history)
-          ? currentData.history
-          : [];
-
-        const historyEntry = {
-          status: status,
-          note: remarks,
-          at: new Date().toISOString()
-        };
-
-        await complaintRef.update({
-
-          status: status,
-
-          department: department,
-
-          remarks: remarks,
-
-          history: firebase.firestore.FieldValue.arrayUnion(
-            historyEntry
-          ),
-
-          updatedAt:
-            firebase.firestore.FieldValue.serverTimestamp()
-
-        });
-
-        showMessage("Complaint updated successfully.");
-
-        await loadComplaints();
-
-      } catch (error) {
-
-        showMessage("Update failed: " + error.message);
-      }
     };
 
     document.getElementById("cancelBtn").onclick = () => {
