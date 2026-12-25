@@ -215,7 +215,8 @@ href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
         </button>
       </div>
 
-      <p class="note"
+      <p class="note">
+  Upload a clear photo showing the completed or corrected work.
       </p>
 
       <button id="saveBtn">Save Update</button>
@@ -272,6 +273,32 @@ href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
     function showMessage(text) {
       message.textContent = text;
     }
+    // Upload officer solution photo to Cloudinary
+async function uploadSolutionToCloudinary(file) {
+
+  const url =
+    "https://api.cloudinary.com/v1_1/xilfiehi/image/upload";
+
+  const formData = new FormData();
+
+  formData.append("file", file);
+  formData.append("upload_preset", "gramconnect_media");
+
+  const response = await fetch(url, {
+    method: "POST",
+    body: formData
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      result.error?.message || "Solution photo upload failed."
+    );
+  }
+
+  return result.secure_url;
+}
 
     function safeText(value) {
       return value === undefined || value === null
@@ -335,25 +362,88 @@ href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
       }
     });
 
-    document.getElementById("loginBtn").onclick = async () => {
+    
+document.getElementById("saveBtn").onclick = async () => {
 
-      const email = document.getElementById("email").value.trim();
-      const password = document.getElementById("password").value;
+  if (!officerActive || !selectedComplaintId) {
+    showMessage("Select a complaint first.");
+    return;
+  }
 
-      if (!email || !password) {
-        showMessage("Enter email and password.");
-        return;
-      }
+  const status = document.getElementById("status").value;
 
-      try {
-        showMessage("Logging in...");
+  const department =
+    document.getElementById("department").value.trim();
 
-        await auth.signInWithEmailAndPassword(email, password);
+  const remarks =
+    document.getElementById("remarks").value.trim();
 
-      } catch (error) {
-        showMessage("Login failed: " + error.message);
-      }
+  const selectedFile = solutionImage.files[0];
+
+  try {
+
+    showMessage("Saving officer update...");
+
+    const complaintRef = db
+      .collection("complaintId")
+      .doc(selectedComplaintId);
+
+    const currentDoc = await complaintRef.get();
+
+    if (!currentDoc.exists) {
+      showMessage("Complaint not found.");
+      return;
+    }
+
+    const currentData = currentDoc.data();
+
+    const historyEntry = {
+      status: status,
+      note: remarks,
+      at: new Date().toISOString()
     };
+
+    const updateData = {
+      status: status,
+      department: department,
+      remarks: remarks,
+
+      history: firebase.firestore.FieldValue.arrayUnion(
+        historyEntry
+      ),
+
+      updatedAt:
+        firebase.firestore.FieldValue.serverTimestamp()
+    };
+
+    // Upload solution photo if officer selected one
+    if (selectedFile) {
+
+      showMessage("Uploading solution photo...");
+
+      const uploadedURL =
+        await uploadSolutionToCloudinary(selectedFile);
+
+      updateData.solutionPhotoURL = uploadedURL;
+      updateData.solutionPhoto = uploadedURL;
+    }
+
+    showMessage("Saving complaint details...");
+
+    await complaintRef.update(updateData);
+
+    showMessage(
+      "Officer update and solution photo saved successfully."
+    );
+
+    await loadComplaints();
+
+  } catch (error) {
+
+    showMessage("Update failed: " + error.message);
+  }
+};
+
 
     async function loadComplaints() {
 
@@ -432,6 +522,61 @@ card.append(
   description,
   statusText
 );
+          // Display citizen-uploaded complaint photos
+const photosTitle = document.createElement("h4");
+photosTitle.textContent = "Citizen Uploaded Photos";
+
+card.appendChild(photosTitle);
+
+if (Array.isArray(data.photos) && data.photos.length > 0) {
+  data.photos.forEach((photoURL) => {
+    if (typeof photoURL !== "string" ||
+        !photoURL.startsWith("https://")) return;
+
+    const photo = document.createElement("img");
+
+    photo.src = photoURL;
+    photo.alt = "Citizen complaint photo";
+    photo.loading = "lazy";
+    photo.style.width = "100%";
+    photo.style.maxWidth = "300px";
+    photo.style.maxHeight = "250px";
+    photo.style.objectFit = "contain";
+    photo.style.display = "block";
+    photo.style.margin = "10px 0";
+    photo.style.borderRadius = "8px";
+
+    card.appendChild(photo);
+  });
+} else {
+  const noPhotos = document.createElement("p");
+  noPhotos.textContent = "No complaint photos uploaded.";
+  card.appendChild(noPhotos);
+}
+
+// Display citizen voice recording
+const audioTitle = document.createElement("h4");
+audioTitle.textContent = "Citizen Voice Recording";
+
+card.appendChild(audioTitle);
+
+if (typeof data.audio === "string" &&
+    data.audio.startsWith("https://")) {
+
+  const audioPlayer = document.createElement("audio");
+
+  audioPlayer.controls = true;
+  audioPlayer.preload = "none";
+  audioPlayer.src = data.audio;
+  audioPlayer.style.width = "100%";
+
+  card.appendChild(audioPlayer);
+
+} else {
+  const noAudio = document.createElement("p");
+  noAudio.textContent = "No voice recording uploaded.";
+  card.appendChild(noAudio);
+  }
 
 if (
   data.problemLocation &&
