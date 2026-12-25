@@ -237,15 +237,32 @@ function showPreviews(container, images) {
 }
 // CLOUDINARY MEDIA UPLOAD
 
-
 async function uploadToCloudinary(data, resourceType) {
   const url =
     `https://api.cloudinary.com/v1_1/xilfiehi/${resourceType}/upload`;
 
   const formData = new FormData();
 
-  // Convert Base64 Data URL into a Blob
-  const blob = await fetch(data).then(response => response.blob());
+  let blob;
+
+  if (data instanceof Blob) {
+    blob = data;
+  } else if (typeof data === "string" && data.startsWith("data:")) {
+    const parts = data.split(",");
+    const mimeType =
+      parts[0].match(/data:(.*?);base64/)?.[1] || "application/octet-stream";
+
+    const binary = atob(parts[1]);
+    const bytes = new Uint8Array(binary.length);
+
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+
+    blob = new Blob([bytes], { type: mimeType });
+  } else {
+    throw new Error("Invalid media data.");
+  }
 
   const filename =
     resourceType === "video"
@@ -263,13 +280,12 @@ async function uploadToCloudinary(data, resourceType) {
   const result = await response.json();
 
   if (!response.ok) {
-    throw new Error(
-      result.error?.message || "Media upload failed."
-    );
+    throw new Error(result.error?.message || "Cloudinary upload failed.");
   }
 
   return result.secure_url;
 }
+
 
 
 if ($("complaintPhotos")) {
