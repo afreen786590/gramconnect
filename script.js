@@ -235,6 +235,32 @@ function showPreviews(container, images) {
     preview.appendChild(img);
   });
 }
+// CLOUDINARY MEDIA UPLOAD
+
+async function uploadToCloudinary(data, resourceType) {
+  const url =
+    `https://api.cloudinary.com/v1_1/xilfiehi/${resourceType}/upload`;
+
+  const formData = new FormData();
+
+  formData.append("file", data);
+  formData.append("upload_preset", "gramconnect_media");
+
+  const response = await fetch(url, {
+    method: "POST",
+    body: formData
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      result.error?.message || "Media upload failed."
+    );
+  }
+
+  return result.secure_url;
+}
 
 if ($("complaintPhotos")) {
   $("complaintPhotos").addEventListener("change", async e => {
@@ -449,9 +475,36 @@ problemLocation: problemLocation,
 
       submitMessage.textContent = "Submitting complaint...";
 
-      const ref = db.collection("complaintId").doc(item.id);
+      submitMessage.textContent = "Uploading complaint photos...";
 
-      await ref.set(item);
+// Upload citizen photos
+item.photos = [];
+
+for (const photo of photoData) {
+  const photoURL = await uploadToCloudinary(
+    photo,
+    "image"
+  );
+
+  item.photos.push(photoURL);
+}
+
+// Upload citizen voice recording
+if (audioData) {
+  submitMessage.textContent = "Uploading voice recording...";
+
+  item.audio = await uploadToCloudinary(
+    audioData,
+    "video"
+  );
+}
+
+// Save complaint and media links in Firestore
+submitMessage.textContent = "Saving complaint...";
+
+const ref = db.collection("complaintId").doc(item.id);
+
+await ref.set(item);
 
       const savedDoc = await ref.get();
 
