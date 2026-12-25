@@ -237,13 +237,22 @@ function showPreviews(container, images) {
 }
 // CLOUDINARY MEDIA UPLOAD
 
+
 async function uploadToCloudinary(data, resourceType) {
   const url =
     `https://api.cloudinary.com/v1_1/xilfiehi/${resourceType}/upload`;
 
   const formData = new FormData();
 
-  formData.append("file", data);
+  // Convert Base64 Data URL into a Blob
+  const blob = await fetch(data).then(response => response.blob());
+
+  const filename =
+    resourceType === "video"
+      ? "voice-recording.webm"
+      : "complaint-photo.jpg";
+
+  formData.append("file", blob, filename);
   formData.append("upload_preset", "gramconnect_media");
 
   const response = await fetch(url, {
@@ -261,6 +270,7 @@ async function uploadToCloudinary(data, resourceType) {
 
   return result.secure_url;
 }
+
 
 if ($("complaintPhotos")) {
   $("complaintPhotos").addEventListener("change", async e => {
